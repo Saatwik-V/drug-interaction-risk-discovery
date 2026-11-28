@@ -23,42 +23,42 @@
 Please inspect each deliverable against the official **DBMS Level 3 Rubric (50 Marks)**:
 
 ### A. Conceptual ER Model & Relational Schema (5 Marks)
-- [ ] [`docs/database-design/ER_Diagram_Final.drawio`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.drawio) (Editable XML)
-- [ ] [`docs/database-design/ER_Diagram_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.pdf) & [`ER_Diagram_Final.png`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.png) (Exported renders)
+- [ ] [`docs/database-design/ER_Diagram_Final.drawio`](../database-design/ER_Diagram_Final.drawio) (Editable XML)
+- [ ] [`docs/database-design/ER_Diagram_Final.pdf`](../database-design/ER_Diagram_Final.pdf) & [`ER_Diagram_Final.png`](../database-design/ER_Diagram_Final.png) (Exported renders)
   - Verify Peter Chen notation (rectangles, diamonds, ellipses, double lines for total participation).
   - Verify `DDI_PAIR` is modeled as a distinct entity linked to `DRUG` via `Drug A` and `Drug B`.
   - Verify `FINDING_DRUG_A` and `FINDING_DRUG_B` connect to `DRUG`.
   - Verify `USER_ACCOUNT — PERFORMED_BY — RISK_ASSESSMENT` is drawn dashed as conceptual.
-- [ ] [`docs/database-design/Relational_Schema_Final.drawio`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/Relational_Schema_Final.drawio) & [`Relational_Schema_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/Relational_Schema_Final.pdf)
+- [ ] [`docs/database-design/Relational_Schema_Final.drawio`](../database-design/Relational_Schema_Final.drawio) & [`Relational_Schema_Final.pdf`](../database-design/Relational_Schema_Final.pdf)
   - Verify all 10 tables, underlined primary keys, and exactly 11 foreign-key connectors matching PostgreSQL DDL.
-- [ ] [`docs/database-design/RELATIONAL_SCHEMA.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/RELATIONAL_SCHEMA.md) & [`ER_MODEL.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_MODEL.md)
+- [ ] [`docs/database-design/RELATIONAL_SCHEMA.md`](../database-design/RELATIONAL_SCHEMA.md) & [`ER_MODEL.md`](../database-design/ER_MODEL.md)
   - Check written relational notation and `(min, max)` structural constraints.
 
 ### B. Normalization, Data Dictionary & Justification (9 Marks)
-- [ ] [`docs/database-design/NORMALIZATION.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/NORMALIZATION.md)
+- [ ] [`docs/database-design/NORMALIZATION.md`](../database-design/NORMALIZATION.md)
   - Verify BCNF functional dependency proofs across all 10 tables.
   - Verify 4NF decomposition proof separating multi-valued `ddi_mechanisms` from `ddi_severities`.
   - Verify canonical ordering constraint proof: $\text{CHECK} \ (drug\_a\_id < drug\_b\_id)$.
-- [ ] [`docs/database-design/DATA_DICTIONARY.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/DATA_DICTIONARY.md)
+- [ ] [`docs/database-design/DATA_DICTIONARY.md`](../database-design/DATA_DICTIONARY.md)
   - Verify catalog of 75 column attributes with data types and provenance tags.
-- [ ] [`docs/database-design/TECHNOLOGY_JUSTIFICATION.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/TECHNOLOGY_JUSTIFICATION.md)
+- [ ] [`docs/database-design/TECHNOLOGY_JUSTIFICATION.md`](../database-design/TECHNOLOGY_JUSTIFICATION.md)
   - Review technical justification for dual-database architecture (PostgreSQL + Neo4j) and defense regarding vector databases.
 
 ### C. SQL Scripts, Stored Procedures & Triggers (21 Marks)
-- [ ] [`database/postgres/01_schema.sql`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/database/postgres/01_schema.sql) (10 tables with primary, foreign, unique, and check constraints)
-- [ ] [`database/postgres/02_constraints_indexes.sql`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/database/postgres/02_constraints_indexes.sql)
+- [ ] [`database/postgres/01_schema.sql`](../../database/postgres/01_schema.sql) (10 tables with primary, foreign, unique, and check constraints)
+- [ ] [`database/postgres/02_constraints_indexes.sql`](../../database/postgres/02_constraints_indexes.sql)
   - Stored function `fn_perform_patient_direct_screening()`.
   - Trigger `trg_assessment_findings_count` executing `fn_update_assessment_counts()` with `SECURITY DEFINER SET search_path = public, pg_temp`.
-- [ ] [`database/postgres/04_required_queries.sql`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/database/postgres/04_required_queries.sql)
+- [ ] [`database/postgres/04_required_queries.sql`](../../database/postgres/04_required_queries.sql)
   - Verify all 7 required SQL query categories (joins, correlated subqueries, window functions, recursive graph CTE).
 
 ### D. Graph Model & Cypher Traversals
-- [ ] [`database/neo4j/01_constraints.cypher`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/database/neo4j/01_constraints.cypher) & [`03_queries.cypher`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/database/neo4j/03_queries.cypher)
+- [ ] [`database/neo4j/01_constraints.cypher`](../../database/neo4j/01_constraints.cypher) & [`03_queries.cypher`](../../database/neo4j/03_queries.cypher)
   - Verify bounded 1-hop direct, 2-hop bridge, and 3-hop multi-path Cypher traversals.
   - Verify NoSQL CRUD demonstration on test compound.
 
 ### E. Authentication, RBAC & Full-Stack UI (9 Marks)
-- [ ] [`database/postgres/05_roles_rbac.sql`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/database/postgres/05_roles_rbac.sql)
+- [ ] [`database/postgres/05_roles_rbac.sql`](../../database/postgres/05_roles_rbac.sql)
   - Verify database-level roles: `role_doctor` vs `role_admin`.
   - Verify `REVOKE ALL ON TABLE user_accounts FROM role_doctor`.
 - [ ] Next.js UI Screens at `http://localhost:3000`:

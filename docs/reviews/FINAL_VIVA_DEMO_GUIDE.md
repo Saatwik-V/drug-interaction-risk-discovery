@@ -1,7 +1,7 @@
 # Live Viva Demonstration Execution Guide
 ## Ordered by Official DBMS Level 3 Evaluation Rubric (50 Marks)
 
-> **Authority Document:** Second Table of [`docs/course-requirements/DBMS_Level3_Evaluation_Criteria.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/course-requirements/DBMS_Level3_Evaluation_Criteria.pdf)  
+> **Authority Document:** Second Table of [`docs/course-requirements/DBMS_Level3_Evaluation_Criteria.pdf`](../course-requirements/DBMS_Level3_Evaluation_Criteria.pdf)  
 > **How to Use:** Follow each section in order (1 through 14). Copy the command, run it in the specified window, and explain the output shown on screen.
 
 ---
@@ -29,7 +29,7 @@ Have these windows open on your screen:
 # 1. ER diagram (2 Marks)
 
 * **📍 WHERE TO OPEN:** PDF Viewer / File Explorer  
-* **📋 FILE TO SHOW:** [`docs/database-design/ER_Diagram_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.pdf) (or `.png`)  
+* **📋 FILE TO SHOW:** [`docs/database-design/ER_Diagram_Final.pdf`](../database-design/ER_Diagram_Final.pdf) (or `.png`)  
 * **💡 WHAT IT DOES:** Displays the formal Peter Chen conceptual ER diagram representing the biomedical polypharmacy domain.  
 * **🎯 EXPECTED OUTPUT ON SCREEN:**
   * 10 Entity Sets (rectangles): `DRUG`, `DRUG_SOURCE_MAPPING`, `DDI_PAIR`, `DDI_SEVERITY`, `DDI_MECHANISM`, `PATIENT`, `PRESCRIPTION`, `RISK_ASSESSMENT`, `ASSESSMENT_FINDING`, `USER_ACCOUNT`.
@@ -43,7 +43,7 @@ Have these windows open on your screen:
 # 2. Relational schema with keys, relationships, and constraints (3 Marks)
 
 * **📍 WHERE TO OPEN:** PDF Viewer / File Explorer  
-* **📋 FILE TO SHOW:** [`docs/database-design/Relational_Schema_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/Relational_Schema_Final.pdf) (or `.png`)  
+* **📋 FILE TO SHOW:** [`docs/database-design/Relational_Schema_Final.pdf`](../database-design/Relational_Schema_Final.pdf) (or `.png`)  
 * **💡 WHAT IT DOES:** Shows the normalized logical relational schema diagram mapping tables, primary keys, and foreign keys.  
 * **🎯 EXPECTED OUTPUT ON SCREEN:**
   * All 10 tables organized in **BCNF** and **4NF** (severities and mechanisms separated to prevent multi-valued redundancy).
@@ -182,7 +182,7 @@ RETURN d;
 
 # 5. Technology justification (1 Mark)
 
-* **📍 WHERE TO SHOW:** Verbal Defense (or show [`docs/database-design/TECHNOLOGY_JUSTIFICATION.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/TECHNOLOGY_JUSTIFICATION.md))  
+* **📍 WHERE TO SHOW:** Verbal Defense (or show [`docs/database-design/TECHNOLOGY_JUSTIFICATION.md`](../database-design/TECHNOLOGY_JUSTIFICATION.md))  
 * **🗣️ WHAT TO SAY TO EXAMINER (Verbatim 30-Second Justification):**  
   *“We use a polyglot persistence architecture. **PostgreSQL** handles ACID transactions, synthetic patient records, and immutable clinical audits where relational integrity is critical. **Neo4j** handles multi-hop graph path discovery. Finding 2-hop and 3-hop interactions in SQL requires expensive recursive table self-joins ($O(N^2)$), whereas Neo4j uses **index-free adjacency** where relationships are stored as direct double-linked pointers, traversing multi-hop bridges in $O(1)$ memory dereferences.”*
 
@@ -586,9 +586,9 @@ RESET ROLE;
 git log -n 5 --oneline
 ```
 * **📋 FILES TO SHOW IN VS CODE:**
-  * Central documentation index: [`docs/README.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/README.md)
-  * Data dictionary: [`docs/database-design/DATA_DICTIONARY.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/DATA_DICTIONARY.md)
-  * Dataset provenance & SHA-256 manifest: [`data/manifests/source_manifest.csv`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/data/manifests/source_manifest.csv)
+  * Central documentation index: [`docs/README.md`](../README.md)
+  * Data dictionary: [`docs/database-design/DATA_DICTIONARY.md`](../database-design/DATA_DICTIONARY.md)
+  * Dataset provenance & SHA-256 manifest: [`data/manifests/source_manifest.csv`](../../data/manifests/source_manifest.csv)
 
 ---
 

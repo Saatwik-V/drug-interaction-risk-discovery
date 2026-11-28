@@ -3,7 +3,7 @@
 ### Patient-Specific Multi-Hop Drug Interaction Risk Discovery
 **Course Context:** PES University — DBMS Experiential Learning Level 3 (50 Marks)  
 **Document Target Audience:** Teammate & AI Coding Agent implementing this specification end-to-end.  
-**Authority Standards:** [`DBMS_Level3_Evaluation_Criteria.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/course-requirements/DBMS_Level3_Evaluation_Criteria.pdf) and [`FINAL_VIVA_DEMO_GUIDE.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/reviews/FINAL_VIVA_DEMO_GUIDE.md).
+**Authority Standards:** [`DBMS_Level3_Evaluation_Criteria.pdf`](../course-requirements/DBMS_Level3_Evaluation_Criteria.pdf) and [`FINAL_VIVA_DEMO_GUIDE.md`](FINAL_VIVA_DEMO_GUIDE.md).
 
 ---
 
@@ -16,7 +16,7 @@ Following our initial evaluation review, our evaluator delivered two critical pi
    * *Directive:* We must retain the ER entity by defending the **Two-Tier Enterprise Security Architecture** (Application Profile Metadata vs. DBMS Engine DCL), while enhancing our user management system so that creating a user in the UI **actively executes native PostgreSQL `CREATE USER` and `GRANT` statements**, with live verification from PostgreSQL system catalogs (`pg_user`, `pg_roles`).
 2. **Frontend Interactivity & Evaluation Depth:**
    * *Reviewer Remark:* The frontend was deemed *"too simple"*. The evaluator was dissatisfied with having to switch to pgAdmin 4 or terminal CLI to demonstrate core DBMS concepts (constraints, triggers, procedures, CTEs, cascaded deletions).
-   * *Directive:* **Every single rubric item** from [`FINAL_VIVA_DEMO_GUIDE.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/reviews/FINAL_VIVA_DEMO_GUIDE.md)—including `ON DELETE RESTRICT`, `ON DELETE CASCADE`, check constraints, DML CRUD, triggers (before & after), stored procedures, window functions, recursive CTEs, and Neo4j graph operations—**must be directly triggerable and visualizable from the Next.js frontend**, causing verified real-time mutations in PostgreSQL and Neo4j.
+   * *Directive:* **Every single rubric item** from [`FINAL_VIVA_DEMO_GUIDE.md`](FINAL_VIVA_DEMO_GUIDE.md)—including `ON DELETE RESTRICT`, `ON DELETE CASCADE`, check constraints, DML CRUD, triggers (before & after), stored procedures, window functions, recursive CTEs, and Neo4j graph operations—**must be directly triggerable and visualizable from the Next.js frontend**, causing verified real-time mutations in PostgreSQL and Neo4j.
    * Dual-verification remains available in pgAdmin 4 / Neo4j browser as secondary confirmation, but the primary live execution **must happen within the web application interface**.
 
 ### 1.2 Core Operational Paradigm

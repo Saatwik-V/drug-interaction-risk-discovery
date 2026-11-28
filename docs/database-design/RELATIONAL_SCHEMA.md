@@ -4,9 +4,9 @@
 **DBMS:** PostgreSQL 16  
 **Course:** PES University DBMS Experiential Learning Level 3 (August–December 2026)  
 **Schema Artifacts:**
-- **Diagram (Draw.io XML):** [`Relational_Schema_Final.drawio`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/Relational_Schema_Final.drawio)
-- **Vector Document (PDF):** [`Relational_Schema_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/Relational_Schema_Final.pdf)
-- **High-Resolution Raster (PNG):** [`Relational_Schema_Final.png`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/Relational_Schema_Final.png)
+- **Diagram (Draw.io XML):** [`Relational_Schema_Final.drawio`](Relational_Schema_Final.drawio)
+- **Vector Document (PDF):** [`Relational_Schema_Final.pdf`](Relational_Schema_Final.pdf)
+- **High-Resolution Raster (PNG):** [`Relational_Schema_Final.png`](Relational_Schema_Final.png)
 
 ---
 

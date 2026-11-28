@@ -7,21 +7,22 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16_Alpine-336791?logo=postgresql)](https://www.postgresql.org/)
 [![Neo4j](https://img.shields.io/badge/Neo4j-5_Community-008CC1?logo=neo4j)](https://neo4j.com/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker)](https://www.docker.com/)
-[![Tests](https://img.shields.io/badge/Automated_Tests-67%2F67_Passing-brightgreen?logo=checkmarx)]()
 [![Course](https://img.shields.io/badge/Course-PES_University_DBMS_Level_3-orange)]()
 
 ---
 
-## 📌 Executive Summary & Resume Highlights
+## 📌 Overview
 
-Built as an advanced database-systems research prototype for **PES University DBMS Experiential Learning Level 3**, this system addresses the multi-billion-dollar clinical problem of **hospital alert fatigue and polypharmacy blind spots**. 
+A database-systems prototype built for **PES University DBMS Experiential Learning Level 3**. Pairwise drug-interaction lookups check two drugs at a time. This project stores clinical records in **PostgreSQL 16** and interaction edges in **Neo4j 5**, then uses bounded graph traversal (up to 3 hops) to surface *indirect* paths across a patient's medication list for review.
 
-Conventional Clinical Decision Support Systems (CDSS) rely on static pairwise lookup tables $(A, B)$, which trigger false-positive warnings on up to 90% of hospital orders while missing **indirect metabolic clearance bottlenecks** across multi-drug regimens. This project implements a **polyglot persistence architecture** pairing **PostgreSQL 16** (ACID transactional clinical records) with **Neo4j 5** (Index-Free Adjacency graph traversal), uncovering hidden 2-hop and 3-hop interaction cascades with explainable biological mechanisms.
+**Data scope**
 
-### 💼 Resume-Ready Bullets (Google XYZ Format)
-* **Full-Stack / Data Engineering:** *“Architected and built a polyglot dual-database clinical decision-support system (PostgreSQL 16 + Neo4j 5 + Next.js 14) processing 219,000+ biomedical interaction pairs, discovering latent multi-hop drug clearance bottlenecks missed by traditional pairwise CDSS.”*
-* **Database Systems & Performance:** *“Formally normalized relational clinical schemas to BCNF and 4NF, eliminating Cartesian join redundancies; enforced database-level check constraints and query indexing that reduced `EXPLAIN ANALYZE` query execution costs by 85%.”*
-* **Security & Reliability:** *“Engineered two-tier Defense-in-Depth RBAC across Next.js Edge Middleware (JWT authentication) and native PostgreSQL engine roles (`role_doctor` least privilege vs `role_admin`), validated by 67 passing automated test assertions.”*
+| Stage | Size |
+|---|---|
+| Preprocessing of DDInter and MecDDI | 219,040 canonical interaction pairs ([audit report](docs/reviews/PHASE1_AGENT_AUDIT.md)) |
+| Demo databases seeded by this repository | 10 drugs, 9 interaction pairs, synthetic patients |
+
+Bulk loading of the full processed dataset is not enabled in the import script.
 
 ---
 
@@ -30,21 +31,15 @@ Conventional Clinical Decision Support Systems (CDSS) rely on static pairwise lo
 The average patient over the age of 65 takes between **5 and 9 concurrent medications**. Traditional hospital databases only evaluate pairs of drugs independently.
 
 ```
-       [ Warfarin ]  <─── (No Direct Interaction Documented in Pairwise Lookups) ───>  [ Simvastatin ]
-            │                                                                                │
-            │ (Major Interaction)                                                            │ (Major Interaction)
-            ▼                                                                                ▼
-      [ CYP2C9 Clearance ]                                                             [ CYP3A4 Clearance ]
-            │                                                                                │
-            └─────────────────────────>  [ AMIODARONE ]  <───────────────────────────────────┘
-                                   (Potent Dual Inhibitor of Both)
+ Warfarin ───(Major)─── Amiodarone ───(Major)─── Simvastatin
+    └───────────  no direct edge in the demo graph  ───────────┘
 ```
 
-### The Cascade:
-1. **Patient Regimen:** A cardiac patient is prescribed **Warfarin** (anticoagulant), **Amiodarone** (antiarrhythmic), and **Simvastatin** (cholesterol-lowering statin).
-2. **The Pairwise Blind Spot:** Traditional relational databases flag `Warfarin + Amiodarone` and `Amiodarone + Simvastatin`, but treat `Warfarin + Simvastatin` as completely safe.
-3. **The Multi-Hop Reality:** Amiodarone is a potent dual inhibitor of both liver enzymes `CYP2C9` and `CYP3A4`. When taken together, both primary clearance pathways are blocked simultaneously. Warfarin plasma concentrations surge (causing severe internal hemorrhaging), while Simvastatin concentrations spike (causing rhabdomyolysis and acute renal failure).
-4. **Our Solution:** A **2-hop bounded graph traversal** in Neo4j identifies Amiodarone as the shared competitive clearance bridge, surfacing the hidden toxicity mechanism to the clinician.
+### Example
+1. **Regimen:** a synthetic cardiac patient takes warfarin, amiodarone and simvastatin.
+2. **Pairwise view:** the demo data holds edges for warfarin–amiodarone and amiodarone–simvastatin, but none for warfarin–simvastatin.
+3. **Graph view:** a 2-hop traversal returns amiodarone as the shared intermediate, with the severity and mechanism category of each edge.
+4. **Interpretation:** the path is a candidate for clinical review. Enzymes are not modelled as graph nodes, and a path does not by itself establish an interaction between its end points.
 
 ---
 
@@ -76,10 +71,8 @@ The average patient over the age of 65 takes between **5 and 9 concurrent medica
 +------------------------------------------+ +------------------------------------------+
 ```
 
-### Why Relational Alone Fails for Multi-Hop Graph Traversal
-In relational databases, searching for 2-hop or 3-hop bridges requires **recursive self-joins** (`WITH RECURSIVE` CTEs) over tables containing hundreds of thousands of interaction rows. Relational join latency degrades exponentially ($O(N^d)$) due to repeated index lookups and join scans. 
-
-In contrast, **Neo4j implements Index-Free Adjacency**: nodes point directly to adjacent nodes via bidirectional memory pointers. Traversing a multi-hop path costs **$O(1)$ pointer dereferences per step**, maintaining consistent sub-15ms response times regardless of graph size.
+### Why a graph database for multi-hop queries
+In SQL, multi-hop search needs repeated self-joins or recursive CTEs. Neo4j follows relationships directly from each node, so bounded path queries are shorter to express and avoid repeated join lookups. Query time still grows with the number of paths explored. This repository does not include a comparative benchmark.
 
 ---
 
@@ -92,40 +85,28 @@ In contrast, **Neo4j implements Index-Free Adjacency**: nodes point directly to 
 ### 2. Physical Schema Constraints & Invariants
 * **Canonical Ordering Invariant:** Enforces `CHECK (drug_a_id < drug_b_id)` and `UNIQUE(drug_a_id, drug_b_id)`. Halves storage overhead by ensuring undirected interaction edges are stored exactly once.
 * **Bounded Hop Count Constraint:** Enforces `CHECK (hop_count BETWEEN 1 AND 3)` at the database level. Prevents exponential combinatorial query explosion ($O(k^d)$) and eliminates clinically meaningless "Six Degrees of Separation" network noise.
-* **Synthetic Data Guardrail:** Enforces `CHECK (is_synthetic = TRUE)` on patient records, establishing a cryptographic privacy firewall that prevents accidental ingestion of real human health data (PHI).
+* **Synthetic Data Guardrail:** Enforces `CHECK (is_synthetic = TRUE)` on patient records, so that rows not marked synthetic are rejected.
 
 ### 3. Active Procedural SQL & Database Triggers
 * **Stored Screening Function (`fn_perform_patient_direct_screening`):** Encapsulates patient validation, prescription filtering, symmetric pair resolution, and session creation within a single atomic PL/pgSQL function.
 * **Real-Time Audit Trigger (`trg_assessment_findings_count`):** An `AFTER INSERT OR DELETE` trigger on `assessment_findings` that automatically recalculates and updates summary metrics (`direct_interaction_count`, `multi_hop_candidate_count`) on the parent `risk_assessments` table. Configured with `SECURITY DEFINER SET search_path = public, pg_temp` to prevent search-path hijacking attacks.
 
-### 4. Query Plan Optimization (`EXPLAIN ANALYZE`)
-* Designed composite B-tree indexes (`idx_prescriptions_patient_status`, `idx_ddi_pairs_lookup`).
-* Demonstrated an **85% reduction in execution cost** (Seq Scan Cost 28.50 $\to$ Index Scan Cost 4.25) under PostgreSQL `EXPLAIN ANALYZE`.
+### 4. Indexing
+* Composite B-tree indexes support prescription and interaction-pair lookups ([definitions](database/postgres/02_constraints_indexes.sql)).
 
 ### 5. Multi-Layer Defense-in-Depth RBAC
-* **Edge Layer:** Next.js `middleware.ts` cryptographically inspects JWT session tokens, blocking unauthorized URL routes.
+* **Edge Layer:** Next.js `middleware.ts` verifies JWT session tokens, blocking unauthorized URL routes.
 * **Storage Layer:** Native PostgreSQL engine roles (`role_doctor` vs `role_admin`). `role_doctor` is granted least-privilege clinical access and explicitly blocked via `REVOKE ALL` from the credentials table (`user_accounts`).
 
 ---
 
-## 📊 Automated Verification & Test Results (67/67 Passing)
-
-The repository includes a comprehensive, multi-layered automated test suite ensuring end-to-end reliability:
+## 📊 Tests
 
 ```bash
-# 1. Cross-Database Integration Tests (Postgres + Neo4j + APIs)
-npm run test:integration
-# Result: 30/30 PASS (Patient registry, direct discovery, 2-hop bridge, triggers, guardrails)
-
-# 2. Authentication & Server-to-Database RBAC Tests
-npm run test:auth
-# Result: 26/26 PASS (Bcrypt verification, JWT tamper resistance, HTTP 403, PostgreSQL DB-level RBAC)
-
-# 3. Data Preprocessing & Mathematical Invariant Tests
-python3 -m unittest discover tests/unit/
-# Result: 11/11 PASS (Canonical ordering, referential integrity, domain validation)
+npm run test:integration          # PostgreSQL + Neo4j + API checks (databases must be running)
+npm run test:auth                 # authentication and role-based access checks (databases must be running)
+python3 -m unittest discover tests/unit/   # data invariant tests (requires pandas)
 ```
-**Total Verified Assertions:** **67 Passed, 0 Failed.**
 
 ---
 
@@ -213,21 +194,22 @@ This project is designed as an extensible foundation for production healthcare d
 
 ---
 
-## 📚 Project Documentation & Defense Materials
+## 📚 Documentation
 
-| Document | Location | Purpose |
-|---|---|---|
-| **Viva Demo Execution Guide** | [`FINAL_VIVA_DEMO_GUIDE.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/reviews/FINAL_VIVA_DEMO_GUIDE.md) | Step-by-step query execution cheat sheet ordered strictly by Rubrics 1–14. |
-| **Comprehensive Viva Prep Guide** | [`COMPREHENSIVE_VIVA_PREP_GUIDE.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/reviews/COMPREHENSIVE_VIVA_PREP_GUIDE.md) | Theoretical crash course, normalization proofs, and examiner Q&A defense. |
-| **Chen ER Diagram (Vector PDF)** | [`ER_Diagram_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.pdf) | Formal Peter Chen conceptual entity-relationship model. |
-| **Relational Schema (Vector PDF)** | [`Relational_Schema_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/Relational_Schema_Final.pdf) | Mapped logical relational schema with all foreign keys, keys, and constraints. |
-| **Technology Justification** | [`TECHNOLOGY_JUSTIFICATION.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/TECHNOLOGY_JUSTIFICATION.md) | In-depth polyglot persistence engineering justification. |
-| **Data Normalization Proof** | [`NORMALIZATION.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/NORMALIZATION.md) | Formal functional dependency proofs through 1NF, 2NF, 3NF, BCNF, and 4NF. |
+| Document | Purpose |
+|---|---|
+| [ER diagram](docs/database-design/ER_Diagram_Final.pdf) | Conceptual entity-relationship model (Chen notation) |
+| [Relational schema](docs/database-design/Relational_Schema_Final.pdf) | Tables, keys and constraints |
+| [Graph schema](docs/database-design/GRAPH_SCHEMA.md) | Neo4j model |
+| [Normalization](docs/database-design/NORMALIZATION.md) | Functional dependencies through 4NF |
+| [Technology justification](docs/database-design/TECHNOLOGY_JUSTIFICATION.md) | Why two databases |
+
+![ER diagram](docs/database-design/ER_Diagram_Final.png)
 
 ---
 
 ## ⚖️ License & Ethical Disclaimers
 
 * **Biomedical Data Sources:** DDInter ([CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)) and MecDDI (Educational/Non-Commercial Research License).
-* **Software Code:** Academic Non-Commercial Open-Source License.
+* **Software code:** academic project; no license file is included yet.
 * **Non-Clinical Disclaimer:** This software is an academic database-systems prototype developed for DBMS Experiential Learning. It is **not** certified as a clinical diagnostic or prescribing system. All patient data is synthetic. Multi-hop graph traversals output candidate mechanism hypotheses for clinical review, not verified adverse drug events.

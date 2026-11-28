@@ -1,7 +1,7 @@
 # Comprehensive Viva Preparation & Technical Defense Guide
 ## Master Reference for PES University DBMS Level 3 Evaluation (50 Marks)
 
-> **Companion Document:** Use alongside [`docs/reviews/FINAL_VIVA_DEMO_GUIDE.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/reviews/FINAL_VIVA_DEMO_GUIDE.md).  
+> **Companion Document:** Use alongside [`docs/reviews/FINAL_VIVA_DEMO_GUIDE.md`](FINAL_VIVA_DEMO_GUIDE.md).  
 > **Strategy:** Keep the Demo Guide open during the live exam to execute commands; study this Preparation Guide beforehand to defend every architectural choice, SQL clause, graph algorithm, and schema decision.
 
 ---
@@ -64,7 +64,7 @@ The following 14 sections strictly match the 14 rows of **Table 2 in the officia
 
 ## Rubric 1: ER diagram [2 Marks]
 
-* **Demonstration Action:** Open [`docs/database-design/ER_Diagram_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.pdf).
+* **Demonstration Action:** Open [`docs/database-design/ER_Diagram_Final.pdf`](../database-design/ER_Diagram_Final.pdf).
 * **Technical Concept:** Conceptual Data Modeling using formal Peter Chen notation.
 * **Key Architecture Elements to Explain:**
   1. **Rectangles (Entity Sets):** 10 base entities.
@@ -83,7 +83,7 @@ The following 14 sections strictly match the 14 rows of **Table 2 in the officia
 
 ## Rubric 2: Relational schema with keys, relationships, and constraints [3 Marks]
 
-* **Demonstration Action:** Open [`docs/database-design/Relational_Schema_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/Relational_Schema_Final.pdf).
+* **Demonstration Action:** Open [`docs/database-design/Relational_Schema_Final.pdf`](../database-design/Relational_Schema_Final.pdf).
 * **Technical Concept:** Logical Schema Mapping, Normalization (BCNF & 4NF), and Foreign Key Referencing.
 * **Key Architecture Elements to Explain:**
   1. **All 10 Tables Mapped:** `drugs`, `drug_source_mappings`, `ddi_pairs`, `ddi_severities`, `ddi_mechanisms`, `patients`, `prescriptions`, `risk_assessments`, `assessment_findings`, and `user_accounts`.
@@ -143,7 +143,7 @@ The following 14 sections strictly match the 14 rows of **Table 2 in the officia
 
 ## Rubric 5: Technology justification [1 Mark]
 
-* **Demonstration Action:** Verbal presentation referencing [`docs/database-design/TECHNOLOGY_JUSTIFICATION.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/TECHNOLOGY_JUSTIFICATION.md).
+* **Demonstration Action:** Verbal presentation referencing [`docs/database-design/TECHNOLOGY_JUSTIFICATION.md`](../database-design/TECHNOLOGY_JUSTIFICATION.md).
 * **Technical Concept:** Polyglot Persistence Architecture Trade-Offs.
 * **What to Say:**
   * *"We chose a dual-database polyglot architecture because no single database engine is optimal for both ACID transactional health records and multi-hop network traversals."*
@@ -270,9 +270,9 @@ The following 14 sections strictly match the 14 rows of **Table 2 in the officia
 * **Demonstration Action:** 
   1. In terminal, run: `git log -n 5 --oneline`
   2. In VS Code, show:
-     * Central Index: [`docs/README.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/README.md)
-     * Data Dictionary: [`docs/database-design/DATA_DICTIONARY.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/DATA_DICTIONARY.md)
-     * Source Manifest: [`data/manifests/source_manifest.csv`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/data/manifests/source_manifest.csv) (tracking SHA-256 hashes and row counts across all 17 biomedical source files).
+     * Central Index: [`docs/README.md`](../README.md)
+     * Data Dictionary: [`docs/database-design/DATA_DICTIONARY.md`](../database-design/DATA_DICTIONARY.md)
+     * Source Manifest: [`data/manifests/source_manifest.csv`](../../data/manifests/source_manifest.csv) (tracking SHA-256 hashes and row counts across all 17 biomedical source files).
 * **Technical Concept:** Software Engineering Rigor, Data Provenance, and Version Control Hygiene.
 
 ---

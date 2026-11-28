@@ -141,7 +141,7 @@ The source data audit was conducted independently by executing `scripts/preproce
 ## 6. Conceptual ER Diagram Audit Against Course Materials
 
 ### 6.1 Lecture Material Reference
-Inspected [`docs/course-requirements/ER_MODEL.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/course-requirements/ER_MODEL.pdf) authored by Dr. Nagasundari S, Department of Computer Science & Engineering, PES University.
+Inspected [`docs/course-requirements/ER_MODEL.pdf`](../course-requirements/ER_MODEL.pdf) authored by Dr. Nagasundari S, Department of Computer Science & Engineering, PES University.
 
 ### 6.2 Course Notation Standard
 The PES University course material establishes the following visual standards:

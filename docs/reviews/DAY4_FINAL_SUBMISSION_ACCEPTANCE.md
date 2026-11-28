@@ -14,7 +14,7 @@ This final submission acceptance audit independently verifies the completed code
 
 All 10 relational tables, 11 foreign-key connectors, 2 database-level roles, 6 Cypher graph queries, 9 full-stack Next.js routes, and 67 automated test assertions have been verified in the live containerized runtime (`drug-interaction-postgres` PostgreSQL 16 and `drug-interaction-neo4j` Neo4j 5).
 
-The teammate's final diagrams ([`ER_Diagram_Final.drawio`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.drawio) and [`Relational_Schema_Final.drawio`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/Relational_Schema_Final.drawio)) match the implemented SQL DDL and backend application architecture with 100% precision. High-resolution raster (PNG @ 2x) and vector (PDF) exports are complete and verified. **No database migrations or code refactors are required.**
+The teammate's final diagrams ([`ER_Diagram_Final.drawio`](../database-design/ER_Diagram_Final.drawio) and [`Relational_Schema_Final.drawio`](../database-design/Relational_Schema_Final.drawio)) match the implemented SQL DDL and backend application architecture with 100% precision. High-resolution raster (PNG @ 2x) and vector (PDF) exports are complete and verified. **No database migrations or code refactors are required.**
 
 ---
 
