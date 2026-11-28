@@ -4,9 +4,9 @@
 **Course:** PES University DBMS Experiential Learning Level 3 (August–December 2026)  
 **Notation:** Peter Chen Notation with `(min, max)` Structural Constraints (as per PESU CSE `ER_MODEL.pdf`)  
 **ER Diagram Artifacts:**
-- **Diagram (Draw.io XML):** [`ER_Diagram_Final.drawio`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.drawio)
-- **Vector Document (PDF):** [`ER_Diagram_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.pdf)
-- **High-Resolution Raster (PNG):** [`ER_Diagram_Final.png`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.png)
+- **Diagram (Draw.io XML):** [`ER_Diagram_Final.drawio`](ER_Diagram_Final.drawio)
+- **Vector Document (PDF):** [`ER_Diagram_Final.pdf`](ER_Diagram_Final.pdf)
+- **High-Resolution Raster (PNG):** [`ER_Diagram_Final.png`](ER_Diagram_Final.png)
 
 ---
 

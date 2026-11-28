@@ -120,8 +120,8 @@ Below is the exact step-by-step checklist to update both diagrams.
 
 Rather than rebuilding from scratch, the easiest way is:
 1. Open the existing draw.io files:
-   - [`docs/database-design/ER_Diagram_Final.drawio`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.drawio)
-   - [`docs/database-design/Relational_Schema_Final.drawio`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/Relational_Schema_Final.drawio)
+   - [`docs/database-design/ER_Diagram_Final.drawio`](../database-design/ER_Diagram_Final.drawio)
+   - [`docs/database-design/Relational_Schema_Final.drawio`](../database-design/Relational_Schema_Final.drawio)
 2. Use draw.io's alignment and distribute tools to adjust the spacing/layout if desired.
 3. Keep all existing table definitions, foreign key arrows, and constraint cards intact.
 4. Export as **PNG @ 2x** and **Vector PDF**, replacing the files in `docs/database-design/`.

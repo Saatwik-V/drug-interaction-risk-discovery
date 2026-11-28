@@ -25,13 +25,13 @@ Press **⌘K / Ctrl+K** anywhere to jump to a patient, screen, or lab demo.
 
 # 1. ER Diagram (2 Marks)
 
-Static document, unchanged — [`docs/database-design/ER_Diagram_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_Diagram_Final.pdf). Not a frontend feature in either guide.
+Static document, unchanged — [`docs/database-design/ER_Diagram_Final.pdf`](../database-design/ER_Diagram_Final.pdf). Not a frontend feature in either guide.
 
 ---
 
 # 2. Relational Schema (3 Marks)
 
-Static document — [`docs/database-design/Relational_Schema_Final.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/Relational_Schema_Final.pdf). Cross-checkable live via `/dbms-studio` → **5. DDL & Schema Studio**.
+Static document — [`docs/database-design/Relational_Schema_Final.pdf`](../database-design/Relational_Schema_Final.pdf). Cross-checkable live via `/dbms-studio` → **5. DDL & Schema Studio**.
 
 ---
 

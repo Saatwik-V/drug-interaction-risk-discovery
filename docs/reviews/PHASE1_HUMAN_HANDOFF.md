@@ -19,7 +19,7 @@ This document summarizes:
 4. What remains unverified (and requires local Docker/database containers).
 5. A simple step-by-step guide for your manual review.
 
-Full technical details, count reconciliations, and rubric traceability matrices can be found in [`docs/reviews/PHASE1_AGENT_AUDIT.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/reviews/PHASE1_AGENT_AUDIT.md).
+Full technical details, count reconciliations, and rubric traceability matrices can be found in [`docs/reviews/PHASE1_AGENT_AUDIT.md`](PHASE1_AGENT_AUDIT.md).
 
 ---
 
@@ -78,14 +78,14 @@ During this independent review, the following implementation defects were caught
 ## 4. Summary of Files Changed
 
 Inspect the exact diffs in Git:
-- [`scripts/preprocessing/build_drug_mapping.py`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/scripts/preprocessing/build_drug_mapping.py) — Hardened entity resolution with collision detection and exception logging.
-- [`scripts/preprocessing/prepare_ddinter.py`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/scripts/preprocessing/prepare_ddinter.py) — Strict `FileNotFoundError` on missing DDInter CSVs.
-- [`scripts/preprocessing/prepare_mecddi.py`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/scripts/preprocessing/prepare_mecddi.py) — Strict `FileNotFoundError` on missing MecDDI CSVs.
-- [`scripts/preprocessing/run_all.py`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/scripts/preprocessing/run_all.py) — Error propagation on validation failure.
-- [`scripts/preprocessing/validate_data.py`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/scripts/preprocessing/validate_data.py) — Added mapping and evidence foreign key checks; removed trailing whitespace.
-- [`tests/unit/test_data_invariants.py`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/tests/unit/test_data_invariants.py) — Expanded to 11 passing tests.
-- [`docs/reviews/PHASE1_AGENT_AUDIT.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/reviews/PHASE1_AGENT_AUDIT.md) — Comprehensive audit report.
-- [`docs/reviews/PHASE1_HUMAN_HANDOFF.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/reviews/PHASE1_HUMAN_HANDOFF.md) — This teammate handoff guide.
+- [`scripts/preprocessing/build_drug_mapping.py`](../../scripts/preprocessing/build_drug_mapping.py) — Hardened entity resolution with collision detection and exception logging.
+- [`scripts/preprocessing/prepare_ddinter.py`](../../scripts/preprocessing/prepare_ddinter.py) — Strict `FileNotFoundError` on missing DDInter CSVs.
+- [`scripts/preprocessing/prepare_mecddi.py`](../../scripts/preprocessing/prepare_mecddi.py) — Strict `FileNotFoundError` on missing MecDDI CSVs.
+- [`scripts/preprocessing/run_all.py`](../../scripts/preprocessing/run_all.py) — Error propagation on validation failure.
+- [`scripts/preprocessing/validate_data.py`](../../scripts/preprocessing/validate_data.py) — Added mapping and evidence foreign key checks; removed trailing whitespace.
+- [`tests/unit/test_data_invariants.py`](../../tests/unit/test_data_invariants.py) — Expanded to 11 passing tests.
+- [`docs/reviews/PHASE1_AGENT_AUDIT.md`](PHASE1_AGENT_AUDIT.md) — Comprehensive audit report.
+- [`docs/reviews/PHASE1_HUMAN_HANDOFF.md`](PHASE1_HUMAN_HANDOFF.md) — This teammate handoff guide.
 
 ---
 
@@ -132,16 +132,16 @@ Because the coding agent operates in a sandbox without persistent background dae
 ## 7. How to Open and Review the ER Diagram
 
 The ER diagram is available in three formats inside `docs/database-design/`:
-1. **Interactive / Editable XML:** [`docs/database-design/ER_DIAGRAM.drawio`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_DIAGRAM.drawio)
+1. **Interactive / Editable XML:** [`docs/database-design/ER_DIAGRAM.drawio`](../database-design/ER_DIAGRAM.drawio)
    - Open using [app.diagrams.net](https://app.diagrams.net/) (File -> Open From -> Device) or the VS Code `Draw.io Integration` extension.
    - Inspect the Chen shapes:
      - Entities = Rectangles
      - Relationships = Diamonds
      - Attributes = Ovals (keys are underlined)
      - Line annotations = `(min, max)` constraints (e.g. `(1, 1)`, `(0, N)`).
-2. **Vector Document:** [`docs/database-design/ER_DIAGRAM.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_DIAGRAM.pdf)
+2. **Vector Document:** [`docs/database-design/ER_DIAGRAM.pdf`](../database-design/ER_DIAGRAM.pdf)
    - Open with any PDF reader (Preview, Acrobat, Chrome).
-3. **High-Res Raster Image:** [`docs/database-design/ER_DIAGRAM.png`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/database-design/ER_DIAGRAM.png)
+3. **High-Res Raster Image:** [`docs/database-design/ER_DIAGRAM.png`](../database-design/ER_DIAGRAM.png)
    - Convenient for quick visual scanning or embedding into lab handouts.
 
 ---

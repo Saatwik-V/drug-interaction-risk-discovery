@@ -23,24 +23,24 @@ Day 2 objectives have been completed and verified at runtime:
 ## 2. Files Created and Modified
 
 ### 2.1 Files Created
-- [`docker-compose.yml`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docker-compose.yml) — Development orchestration for PostgreSQL 16 and Neo4j 5 Community.
-- [`.env`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/.env) — Local development credentials (strictly Git-ignored).
-- [`package.json`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/package.json) & [`tsconfig.json`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/tsconfig.json) — Next.js, React, `pg`, `neo4j-driver`, TypeScript configuration.
-- [`lib/postgres/client.ts`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/lib/postgres/client.ts) — PostgreSQL connection pool and parameterized query execution.
-- [`lib/neo4j/client.ts`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/lib/neo4j/client.ts) — Neo4j Bolt driver and Cypher session management.
-- [`lib/postgres/patient-service.ts`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/lib/postgres/patient-service.ts) — Patient retrieval, active prescription queries, direct DDI lookups, and transactional assessment persistence.
-- [`lib/neo4j/graph-service.ts`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/lib/neo4j/graph-service.ts) — Bounded candidate multi-hop pathway discovery ($k \in [2, 3]$) with cycle avoidance and path deduplication.
-- [`lib/risk-analysis/orchestrator.ts`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/lib/risk-analysis/orchestrator.ts) — Cross-database polypharmacy evaluation orchestrating PostgreSQL direct lookups, Neo4j multi-hop traversals, and persistence.
-- [`app/api/patients/route.ts`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/app/api/patients/route.ts) — `GET /api/patients` endpoint returning synthetic patient registry.
-- [`app/api/patients/[id]/route.ts`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/app/api/patients/[id]/route.ts) — `GET /api/patients/:id` endpoint returning patient info and active prescriptions.
-- [`app/api/patients/[id]/analyze-risk/route.ts`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/app/api/patients/[id]/analyze-risk/route.ts) — `POST /api/patients/:id/analyze-risk` endpoint executing cross-database evaluation and saving findings.
-- [`app/api/alerts/route.ts`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/app/api/alerts/route.ts) — `GET /api/alerts` endpoint returning historical assessments and findings.
-- [`tests/integration/test_day2_integration.ts`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/tests/integration/test_day2_integration.ts) — Comprehensive automated integration test suite.
-- [`docs/reviews/DAY2_RUNTIME_CHECKPOINT.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/reviews/DAY2_RUNTIME_CHECKPOINT.md) — Detailed runtime checkpoint document.
-- [`docs/reviews/DAY2_IMPLEMENTATION_REPORT.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/reviews/DAY2_IMPLEMENTATION_REPORT.md) — This final report.
+- [`docker-compose.yml`](../../docker-compose.yml) — Development orchestration for PostgreSQL 16 and Neo4j 5 Community.
+- [`.env`](../../.env) — Local development credentials (strictly Git-ignored).
+- [`package.json`](../../package.json) & [`tsconfig.json`](../../tsconfig.json) — Next.js, React, `pg`, `neo4j-driver`, TypeScript configuration.
+- [`lib/postgres/client.ts`](../../lib/postgres/client.ts) — PostgreSQL connection pool and parameterized query execution.
+- [`lib/neo4j/client.ts`](../../lib/neo4j/client.ts) — Neo4j Bolt driver and Cypher session management.
+- [`lib/postgres/patient-service.ts`](../../lib/postgres/patient-service.ts) — Patient retrieval, active prescription queries, direct DDI lookups, and transactional assessment persistence.
+- [`lib/neo4j/graph-service.ts`](../../lib/neo4j/graph-service.ts) — Bounded candidate multi-hop pathway discovery ($k \in [2, 3]$) with cycle avoidance and path deduplication.
+- [`lib/risk-analysis/orchestrator.ts`](../../lib/risk-analysis/orchestrator.ts) — Cross-database polypharmacy evaluation orchestrating PostgreSQL direct lookups, Neo4j multi-hop traversals, and persistence.
+- [`app/api/patients/route.ts`](../../app/api/patients/route.ts) — `GET /api/patients` endpoint returning synthetic patient registry.
+- [`app/api/patients/[id]/route.ts`](../../app/api/patients/[id]/route.ts) — `GET /api/patients/:id` endpoint returning patient info and active prescriptions.
+- [`app/api/patients/[id]/analyze-risk/route.ts`](../../app/api/patients/[id]/analyze-risk/route.ts) — `POST /api/patients/:id/analyze-risk` endpoint executing cross-database evaluation and saving findings.
+- [`app/api/alerts/route.ts`](../../app/api/alerts/route.ts) — `GET /api/alerts` endpoint returning historical assessments and findings.
+- [`tests/integration/test_day2_integration.ts`](../../tests/integration/test_day2_integration.ts) — Comprehensive automated integration test suite.
+- [`docs/reviews/DAY2_RUNTIME_CHECKPOINT.md`](DAY2_RUNTIME_CHECKPOINT.md) — Detailed runtime checkpoint document.
+- [`docs/reviews/DAY2_IMPLEMENTATION_REPORT.md`](DAY2_IMPLEMENTATION_REPORT.md) — This final report.
 
 ### 2.2 Files Modified
-- [`database/postgres/02_constraints_indexes.sql`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/database/postgres/02_constraints_indexes.sql) — Cast `af.mechanism_category::TEXT` in `fn_perform_patient_direct_screening` to resolve return-type mismatch.
+- [`database/postgres/02_constraints_indexes.sql`](../../database/postgres/02_constraints_indexes.sql) — Cast `af.mechanism_category::TEXT` in `fn_perform_patient_direct_screening` to resolve return-type mismatch.
 
 ---
 
@@ -103,7 +103,7 @@ All endpoints validate parameters, handle non-existent IDs with HTTP 404, reject
 
 ## 6. End-to-End Integration Test Procedure and Observed Results
 
-Integration test suite [`tests/integration/test_day2_integration.ts`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/tests/integration/test_day2_integration.ts) was executed via `npm run test:integration`:
+Integration test suite [`tests/integration/test_day2_integration.ts`](../../tests/integration/test_day2_integration.ts) was executed via `npm run test:integration`:
 
 ```text
 ================================================================================

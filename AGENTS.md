@@ -22,9 +22,9 @@ All future coding agents must recognize the distinct authority and purpose of th
 
 | Document | Location | Role in Decision Making |
 |---|---|---|
-| **DBMS Level 3 Rubric** | [`docs/course-requirements/DBMS_Level3_Evaluation_Criteria.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/course-requirements/DBMS_Level3_Evaluation_Criteria.pdf) | **Grading Authority:** Authoritative source for all course assessment criteria (50 marks total). Every feature must trace back to satisfying these requirements. |
-| **Four-Day Plan** | [`docs/project-plan/FOUR_DAY_IMPLEMENTATION_PLAN.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/project-plan/FOUR_DAY_IMPLEMENTATION_PLAN.md) | **Execution Contract:** The primary operational reference. Governs immediate implementation priorities, daily exit gates, vertical slice boundaries, and deliverables. |
-| **Project Pitch** | [`docs/project-plan/PROJECT_PITCH.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/project-plan/PROJECT_PITCH.pdf) | **Conceptual Vision:** High-level problem context, dual-database justification, biomedical domain modeling ideas, and long-term research ambitions. |
+| **DBMS Level 3 Rubric** | [`docs/course-requirements/DBMS_Level3_Evaluation_Criteria.pdf`](docs/course-requirements/DBMS_Level3_Evaluation_Criteria.pdf) | **Grading Authority:** Authoritative source for all course assessment criteria (50 marks total). Every feature must trace back to satisfying these requirements. |
+| **Four-Day Plan** | [`docs/project-plan/FOUR_DAY_IMPLEMENTATION_PLAN.md`](docs/project-plan/FOUR_DAY_IMPLEMENTATION_PLAN.md) | **Execution Contract:** The primary operational reference. Governs immediate implementation priorities, daily exit gates, vertical slice boundaries, and deliverables. |
+| **Project Pitch** | [`docs/project-plan/PROJECT_PITCH.pdf`](docs/project-plan/PROJECT_PITCH.pdf) | **Conceptual Vision:** High-level problem context, dual-database justification, biomedical domain modeling ideas, and long-term research ambitions. |
 
 ### Conflict Resolution Order
 
@@ -58,7 +58,7 @@ If a requirement appears in the pitch but the four-day plan explicitly scales it
 - **Not a Diagnostic/Prescribing System:** Never present or market this software as a clinical prescribing system, diagnostic device, or medical advice platform. Always state that this is a database-systems research prototype.
 
 ### C. Development and Quality Standards
-- **Read First:** Read relevant sections of [`FOUR_DAY_IMPLEMENTATION_PLAN.md`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/project-plan/FOUR_DAY_IMPLEMENTATION_PLAN.md) and [`DBMS_Level3_Evaluation_Criteria.pdf`](file:///Users/saatwik/Documents/dbms_mini_project/drug-interaction-risk-discovery/docs/course-requirements/DBMS_Level3_Evaluation_Criteria.pdf) before proposing or implementing changes.
+- **Read First:** Read relevant sections of [`FOUR_DAY_IMPLEMENTATION_PLAN.md`](docs/project-plan/FOUR_DAY_IMPLEMENTATION_PLAN.md) and [`DBMS_Level3_Evaluation_Criteria.pdf`](docs/course-requirements/DBMS_Level3_Evaluation_Criteria.pdf) before proposing or implementing changes.
 - **Vertical Slice Priority:** Prioritize a small, honest, reproducible working end-to-end slice over broad, unfinished functionality.
 - **Two Distinct Roles:** Maintain strict separation between Doctor and Admin roles with server-side authorization.
 - **No Redundant Trees:** Avoid creating separate `frontend/`, `backend/`, or nested git repositories. Use the Next.js App Router structure with collocated routes and library modules established in this repository.
