@@ -42,7 +42,7 @@ This directory serves as the central documentation repository for the **Patient-
 - **[Source Data Audit Report](data-dictionary/source-audit.md)**: Deep statistical audit of all 17 CSV files (row counts, unique entities, pairs, severity distributions, mechanisms, and cross-source mapping).
 - **[Data Sources & Licensing](../data/manifests/data_sources.md)**: Terms of service, CC BY-NC-SA 4.0 conditions, MecDDI All-Rights-Reserved notices, and data boundaries.
 - **[Source Manifest CSV](../data/manifests/source_manifest.csv)**: SHA-256 checksums, byte sizes, and metadata records for all 17 source files.
-- **[Validation Report (JSON)](../data/processed/validation_report.json)**: Automated integrity report verifying 0 invariant violations across 219,040 canonical pairs and 1,968 drugs.
+- **Validation Report (JSON) (not in this repository)**: Automated integrity report verifying 0 invariant violations across 219,040 canonical pairs and 1,968 drugs.
 
 ### 2.3 Implementation Scripts
 - **PostgreSQL DDL**: [`database/postgres/01_schema.sql`](../database/postgres/01_schema.sql), [`database/postgres/02_constraints_indexes.sql`](../database/postgres/02_constraints_indexes.sql), [`database/postgres/03_seed_synthetic.sql`](../database/postgres/03_seed_synthetic.sql), [`database/postgres/04_required_queries.sql`](../database/postgres/04_required_queries.sql).

@@ -24,7 +24,7 @@ Day 2 objectives have been completed and verified at runtime:
 
 ### 2.1 Files Created
 - [`docker-compose.yml`](../../docker-compose.yml) — Development orchestration for PostgreSQL 16 and Neo4j 5 Community.
-- [`.env`](../../.env) — Local development credentials (strictly Git-ignored).
+- `.env` (not in this repository) — Local development credentials (strictly Git-ignored).
 - [`package.json`](../../package.json) & [`tsconfig.json`](../../tsconfig.json) — Next.js, React, `pg`, `neo4j-driver`, TypeScript configuration.
 - [`lib/postgres/client.ts`](../../lib/postgres/client.ts) — PostgreSQL connection pool and parameterized query execution.
 - [`lib/neo4j/client.ts`](../../lib/neo4j/client.ts) — Neo4j Bolt driver and Cypher session management.

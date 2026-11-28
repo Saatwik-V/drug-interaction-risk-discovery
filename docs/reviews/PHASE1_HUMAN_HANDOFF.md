@@ -132,16 +132,16 @@ Because the coding agent operates in a sandbox without persistent background dae
 ## 7. How to Open and Review the ER Diagram
 
 The ER diagram is available in three formats inside `docs/database-design/`:
-1. **Interactive / Editable XML:** [`docs/database-design/ER_DIAGRAM.drawio`](../database-design/ER_DIAGRAM.drawio)
+1. **Interactive / Editable XML:** `docs/database-design/ER_DIAGRAM.drawio` (not in this repository)
    - Open using [app.diagrams.net](https://app.diagrams.net/) (File -> Open From -> Device) or the VS Code `Draw.io Integration` extension.
    - Inspect the Chen shapes:
      - Entities = Rectangles
      - Relationships = Diamonds
      - Attributes = Ovals (keys are underlined)
      - Line annotations = `(min, max)` constraints (e.g. `(1, 1)`, `(0, N)`).
-2. **Vector Document:** [`docs/database-design/ER_DIAGRAM.pdf`](../database-design/ER_DIAGRAM.pdf)
+2. **Vector Document:** `docs/database-design/ER_DIAGRAM.pdf` (not in this repository)
    - Open with any PDF reader (Preview, Acrobat, Chrome).
-3. **High-Res Raster Image:** [`docs/database-design/ER_DIAGRAM.png`](../database-design/ER_DIAGRAM.png)
+3. **High-Res Raster Image:** `docs/database-design/ER_DIAGRAM.png` (not in this repository)
    - Convenient for quick visual scanning or embedding into lab handouts.
 
 ---
