@@ -5,6 +5,12 @@
 <b>Course project</b> &nbsp;·&nbsp; PES University DBMS Experiential Learning, Level 3 &nbsp;·&nbsp; <a href="#try-it">Try it</a> &nbsp;·&nbsp; <a href="docs/GUIDE.md">Technical guide</a>
 </p>
 
+## Watch the walkthrough
+
+https://github.com/user-attachments/assets/7f4a48be-d55d-4cf4-839e-3bb7b294d6f4
+
+<sub>About 50 seconds: the problem, the approach, how it fits together, then a real run of the project's data-invariant tests (11 passed).</sub>
+
 ## The problem
 
 Most interaction checkers look at two drugs at a time. But a patient on several medicines can have a risk that only shows up through a third drug.
