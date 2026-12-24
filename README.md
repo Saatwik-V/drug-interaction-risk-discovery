@@ -1,4 +1,7 @@
-<img src="docs/assets/banner.svg" width="100%" alt="Drug Interactions: finds interactions that sit two or three drugs away, which pairwise checks miss">
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/banner-phone.svg">
+  <img src="docs/assets/banner.svg" width="100%" alt="Drug Interactions: finds interactions that sit two or three drugs away, which pairwise checks miss">
+</picture>
 
 <p align="center">
 <br>
@@ -34,7 +37,10 @@ In the demo data there are records for warfarin with amiodarone and for amiodaro
 
 ## How it works
 
-<img src="docs/assets/flow.svg" width="100%" alt="Clinician in a Next.js app, PostgreSQL for patients and prescriptions, Neo4j for interaction edges, a bounded search of 2 to 3 hops, then review">
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/flow-phone.svg">
+  <img src="docs/assets/flow.svg" width="100%" alt="Clinician in a Next.js app, PostgreSQL for patients and prescriptions, Neo4j for interaction edges, a bounded search of 2 to 3 hops, then review">
+</picture>
 
 PostgreSQL keeps what must stay consistent: patients, prescriptions, users and audit records. Neo4j keeps what is naturally a network: drugs and the interactions between them. In SQL a three-step search needs repeated self-joins. In Neo4j it is one short pattern.
 
