@@ -1,91 +1,40 @@
 import { Pool, QueryResult, QueryResultRow } from 'pg';
-import * as dotenv from 'dotenv';
-
-// Ensure environment variables are loaded
-dotenv.config();
-
-let defaultPool: Pool | null = null;
-let doctorPool: Pool | null = null;
-let adminPool: Pool | null = null;
-
-export type DatabaseRole = 'DOCTOR' | 'ADMIN' | 'DEFAULT';
+import { getPostgresUrl, type DbRole } from '../config/env';
 
 /**
- * Returns a connection pool configured for the specified least-privilege database role.
- * - DOCTOR: Connects as app_doctor_user (restricted from user_accounts and clinical deletions).
- * - ADMIN: Connects as app_admin_user (full administrative authority).
- * - DEFAULT: Connects using standard application credentials (fallback).
+ * Three pools, three PostgreSQL identities (see docs/security.md):
+ *   DOCTOR  -> app_doctor_user : member of role_doctor, cannot touch user_accounts,
+ *                                cannot DELETE patients or UPDATE/DELETE findings
+ *   ADMIN   -> app_admin_user  : member of role_admin, manages accounts and clinical data
+ *   DEFAULT -> DATABASE_URL    : DBA connection, used ONLY for CREATE USER/GRANT
+ *                                (two-tier user creation) and pg_roles / catalog reads
+ *
+ * Connection strings come from lib/config/env.ts, which throws a clear error
+ * when a variable is missing. There are no fallback credentials.
  */
+export type DatabaseRole = DbRole;
+
+const pools: Partial<Record<DatabaseRole, Pool>> = {};
+
 export function getPostgresPool(role: DatabaseRole = 'DEFAULT'): Pool {
-  if (role === 'DOCTOR') {
-    if (!doctorPool) {
-      const connStr = process.env.DOCTOR_DATABASE_URL || process.env.DATABASE_URL;
-      doctorPool = new Pool({
-        connectionString: connStr || undefined,
-        host: process.env.PGHOST || 'localhost',
-        port: parseInt(process.env.PGPORT || '5432', 10),
-        database: process.env.PGDATABASE || 'drug_interaction_db',
-        user: process.env.DOCTOR_PGUSER || 'app_doctor_user',
-        password: process.env.DOCTOR_PGPASSWORD || 'DoctorPass#2026',
-        max: 10,
-        idleTimeoutMillis: 30000,
-        connectionTimeoutMillis: 5000,
-      });
-
-      doctorPool.on('error', (err) => {
-        console.error('Unexpected error on idle Doctor PostgreSQL client:', err);
-      });
-    }
-    return doctorPool;
-  }
-
-  if (role === 'ADMIN') {
-    if (!adminPool) {
-      const connStr = process.env.ADMIN_DATABASE_URL || process.env.DATABASE_URL;
-      adminPool = new Pool({
-        connectionString: connStr || undefined,
-        host: process.env.PGHOST || 'localhost',
-        port: parseInt(process.env.PGPORT || '5432', 10),
-        database: process.env.PGDATABASE || 'drug_interaction_db',
-        user: process.env.ADMIN_PGUSER || 'app_admin_user',
-        password: process.env.ADMIN_PGPASSWORD || 'AdminPass#2026',
-        max: 10,
-        idleTimeoutMillis: 30000,
-        connectionTimeoutMillis: 5000,
-      });
-
-      adminPool.on('error', (err) => {
-        console.error('Unexpected error on idle Admin PostgreSQL client:', err);
-      });
-    }
-    return adminPool;
-  }
-
-  if (!defaultPool) {
-    const connectionString = process.env.DATABASE_URL;
-    defaultPool = new Pool({
-      connectionString: connectionString || undefined,
-      host: process.env.PGHOST || 'localhost',
-      port: parseInt(process.env.PGPORT || '5432', 10),
-      database: process.env.PGDATABASE || 'drug_interaction_db',
-      user: process.env.PGUSER || 'postgres',
-      password: process.env.PGPASSWORD || 'postgres',
+  let pool = pools[role];
+  if (!pool) {
+    pool = new Pool({
+      connectionString: getPostgresUrl(role),
       max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
     });
-
-    defaultPool.on('error', (err) => {
-      console.error('Unexpected error on idle PostgreSQL client:', err);
+    pool.on('error', (err) => {
+      // Never log the connection string; the error object does not contain it.
+      console.error(`Unexpected error on idle PostgreSQL client (${role}):`, err.message);
     });
+    pools[role] = pool;
   }
-  return defaultPool;
+  return pool;
 }
 
-/**
- * Returns a pool for DCL statements (CREATE USER, GRANT, REVOKE)
- * and system catalog inspection that requires postgres superuser privileges.
- */
+/** Pool for DCL statements (CREATE USER, GRANT, DROP USER) and system catalog inspection. */
 export function getAdminDclPool(): Pool {
   return getPostgresPool('DEFAULT');
 }
@@ -95,21 +44,34 @@ export async function query<T extends QueryResultRow = any>(
   params?: any[],
   role: DatabaseRole = 'DEFAULT'
 ): Promise<QueryResult<T>> {
-  const p = getPostgresPool(role);
-  return p.query<T>(text, params);
+  return getPostgresPool(role).query<T>(text, params);
+}
+
+/**
+ * Runs `work` inside BEGIN ... ROLLBACK on a dedicated connection. Used by the
+ * DBMS Studio demos that must show a constraint/trigger in action without ever
+ * leaving a row behind. The callback's return value is passed through.
+ */
+export async function withRollback<T>(
+  role: DatabaseRole,
+  work: (client: import('pg').PoolClient) => Promise<T>
+): Promise<T> {
+  const client = await getPostgresPool(role).connect();
+  try {
+    await client.query('BEGIN');
+    return await work(client);
+  } finally {
+    try {
+      await client.query('ROLLBACK');
+    } finally {
+      client.release();
+    }
+  }
 }
 
 export async function closePostgresPool(): Promise<void> {
-  if (defaultPool) {
-    await defaultPool.end();
-    defaultPool = null;
-  }
-  if (doctorPool) {
-    await doctorPool.end();
-    doctorPool = null;
-  }
-  if (adminPool) {
-    await adminPool.end();
-    adminPool = null;
+  for (const role of Object.keys(pools) as DatabaseRole[]) {
+    await pools[role]?.end();
+    delete pools[role];
   }
 }

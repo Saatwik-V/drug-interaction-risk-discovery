@@ -100,8 +100,8 @@ npm run build && npx next start -H 0.0.0.0 -p 3000  # Production server
 ```
 
 ### Credentials for Testing:
-- **Doctor:** `dr_sharma` / `Doctor@123` (Role: `DOCTOR`)
-- **Admin:** `admin` / `Admin@123` (Role: `ADMIN`)
+- **Doctor:** `dr_sharma` / `<SEED_DOCTOR_PASSWORD>` (Role: `DOCTOR`)
+- **Admin:** `admin` / `<SEED_ADMIN_PASSWORD>` (Role: `ADMIN`)
 
 ### Key URLs:
 - Dashboard / Cohort: `http://localhost:3000/dashboard`

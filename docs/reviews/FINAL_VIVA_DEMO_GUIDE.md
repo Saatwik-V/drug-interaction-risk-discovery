@@ -22,7 +22,7 @@ npm run dev
 Have these windows open on your screen:
 1. **Next.js Web App:** `http://localhost:3000`
 2. **pgAdmin 4:** Connected to `localhost:5432` (`drug_interaction_db`) with **Query Tool** open
-3. **Neo4j Browser:** `http://localhost:7474` (User: `neo4j`, Password: `password123`)
+3. **Neo4j Browser:** `http://localhost:7474` (User: `neo4j`, Password: `<NEO4J_PASSWORD>`)
 
 ---
 
@@ -469,7 +469,7 @@ DETACH DELETE d;
 * **📍 WHERE TO SHOW:** Split screen: **Browser at `http://localhost:3000/dashboard`** on one side, **pgAdmin 4 (Query Tool)** on the other!
 
 #### A. Standard UI Dashboard Overview
-1. Log in as `dr_sharma` (`Doctor@123`).
+1. Log in as `dr_sharma` (`<SEED_DOCTOR_PASSWORD>`).
 2. Show the **Stat Cards** at the top:
    * **Total Synthetic Patients:** 4
    * **Polypharmacy Candidates:** 4 (Patients with $\ge 2$ active medications)

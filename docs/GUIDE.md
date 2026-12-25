@@ -136,7 +136,7 @@ cp .env.example .env
 docker compose up -d
 ```
 * **PostgreSQL:** Running on `localhost:5432` (`db: drug_interaction_db`, `user: postgres`, `password: postgres`)
-* **Neo4j Browser:** Running on `http://localhost:7474` (`user: neo4j`, `password: password123`)
+* **Neo4j Browser:** Running on `http://localhost:7474` (`user: neo4j`, `password: <NEO4J_PASSWORD>`)
 
 ### 4. Seed Relational & Graph Databases
 ```bash
@@ -147,8 +147,8 @@ docker exec -i drug-interaction-postgres psql -U postgres -d drug_interaction_db
 docker exec -i drug-interaction-postgres psql -U postgres -d drug_interaction_db < database/postgres/05_roles_rbac.sql
 
 # Seed Neo4j graph nodes and interaction edges
-docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p password123 < database/neo4j/01_constraints.cypher
-docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p password123 < database/neo4j/02_import.cypher
+docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p <NEO4J_PASSWORD> < database/neo4j/01_constraints.cypher
+docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p <NEO4J_PASSWORD> < database/neo4j/02_import.cypher
 ```
 
 ### 5. Launch the Next.js Application
@@ -160,8 +160,8 @@ Open **`http://localhost:3000`** in your browser.
 #### Demo Credentials:
 | Role | Username | Password | Access Capabilities |
 |---|---|---|---|
-| **Clinician / Doctor** | `dr_sharma` | `Doctor@123` | Patient cohort search, prescription orders, real-time risk screening. |
-| **System Administrator** | `admin` | `Admin@123` | User account administration, role assignment, system audit oversight. |
+| **Clinician / Doctor** | `dr_sharma` | `<SEED_DOCTOR_PASSWORD from .env.local>` | Patient cohort search, prescription orders, real-time risk screening. |
+| **System Administrator** | `admin` | `<SEED_ADMIN_PASSWORD from .env.local>` | User account administration, role assignment, system audit oversight. |
 
 ---
 

@@ -76,8 +76,8 @@ Then seed both databases and start the app. The seed commands are in the [techni
 
 | Role | Username | Password |
 |---|---|---|
-| Doctor | `dr_sharma` | `Doctor@123` |
-| Admin | `admin` | `Admin@123` |
+| Doctor | `dr_sharma` | `<SEED_DOCTOR_PASSWORD from .env.local>` |
+| Admin | `admin` | `<SEED_ADMIN_PASSWORD from .env.local>` |
 
 ```bash
 npm run test:integration                    # PostgreSQL, Neo4j and API checks (databases running)

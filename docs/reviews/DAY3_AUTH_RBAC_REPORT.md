@@ -58,7 +58,7 @@ Day 3 Prompt 1 implements an end-to-end, multi-layered security and access contr
 | File Path | Changes Made |
 |---|---|
 | `package.json` / `package-lock.json` | Added dependencies: `bcryptjs`, `@types/bcryptjs`, and `jose`. Added npm script `"test:auth": "tsx tests/integration/test_auth_rbac.ts"`. |
-| `docker-compose.yml` | Updated environment configurations to utilize shell variable expansions with fallback defaults (`${PGUSER:-postgres}`, `${NEO4J_AUTH:-neo4j/password123}`), eliminating hardcoded secrets. |
+| `docker-compose.yml` | Updated environment configurations to utilize shell variable expansions with fallback defaults (`${PGUSER:-postgres}`, `${NEO4J_AUTH:-neo4j/<NEO4J_PASSWORD>}`), eliminating hardcoded secrets. |
 | `.env.example` | Updated configuration template with JWT secrets, `DOCTOR_DATABASE_URL`, and `ADMIN_DATABASE_URL` placeholders. |
 | `database/postgres/02_constraints_indexes.sql` | Explicitly cast enum to text (`mechanism_category::TEXT`) in `fn_perform_patient_direct_screening` to resolve stored procedure return type strictness. |
 | `database/postgres/03_seed_synthetic.sql` | Updated demonstration user accounts (`admin`, `dr_sharma`) with genuine 10-round salted bcrypt password hashes. |
@@ -212,13 +212,13 @@ All sensitive parameters are abstracted through `.env` (strictly ignored by Git)
 
 | Variable Name | Description | Default / Example Placeholder |
 |---|---|---|
-| `DATABASE_URL` | Application default connection URL | `postgresql://postgres:postgres@localhost:5432/drug_interaction_db` |
-| `DOCTOR_DATABASE_URL` | Least-privilege clinician connection URL | `postgresql://app_doctor_user:DoctorPass%232026@localhost:5432/drug_interaction_db` |
-| `ADMIN_DATABASE_URL` | Administrative connection URL | `postgresql://app_admin_user:AdminPass%232026@localhost:5432/drug_interaction_db` |
+| `DATABASE_URL` | Application default connection URL | `postgresql://postgres:<POSTGRES_PASSWORD>@localhost:5432/drug_interaction_db` |
+| `DOCTOR_DATABASE_URL` | Least-privilege clinician connection URL | `postgresql://app_doctor_user:<APP_DOCTOR_DB_PASSWORD>@localhost:5432/drug_interaction_db` |
+| `ADMIN_DATABASE_URL` | Administrative connection URL | `postgresql://app_admin_user:<APP_ADMIN_DB_PASSWORD>@localhost:5432/drug_interaction_db` |
 | `NEO4J_URI` | Bolt connection URI | `bolt://localhost:7687` |
 | `NEO4J_USERNAME` | Neo4j graph username | `neo4j` |
-| `NEO4J_PASSWORD` | Neo4j graph password | `password123` |
-| `NEO4J_AUTH` | Neo4j container auth string | `neo4j/password123` |
+| `NEO4J_PASSWORD` | Neo4j graph password | `<NEO4J_PASSWORD>` |
+| `NEO4J_AUTH` | Neo4j container auth string | `neo4j/<NEO4J_PASSWORD>` |
 | `AUTH_SECRET` | 32+ char secret for JWT HS256 signing | `your_32_character_random_secret_key_here` |
 | `JWT_SECRET` | Fallback signing secret | `your_32_character_random_secret_key_here` |
 | `NEXTAUTH_URL` | Application base URL | `http://localhost:3000` |
@@ -246,11 +246,11 @@ STARTING DAY 3 AUTHENTICATION & ROLE-BASED ACCESS CONTROL TEST SUITE
 ================================================================================
 
 >>> Test Case 1: Credential Authentication & Bcrypt Verification
-  [PASS] dr_sharma successfully authenticated with Doctor@123
+  [PASS] dr_sharma successfully authenticated with <SEED_DOCTOR_PASSWORD>
   [PASS] dr_sharma role is DOCTOR
   [PASS] dr_sharma full name returned
   [PASS] Password hash is strictly excluded from user object
-  [PASS] admin successfully authenticated with Admin@123
+  [PASS] admin successfully authenticated with <SEED_ADMIN_PASSWORD>
   [PASS] admin role is ADMIN
   [PASS] Rejected invalid password for existing account
   [PASS] Rejected non-existent user account
@@ -384,8 +384,8 @@ npx tsc --noEmit
 
 | Role | Username | Password | Intended Test Functionality |
 |---|---|---|---|
-| **`DOCTOR`** | `dr_sharma` | `Doctor@123` | Patient lookup, polypharmacy screening, multi-hop pathway discovery. Prohibited from `/api/admin/*`. |
-| **`ADMIN`** | `admin` | `Admin@123` | User account administration, audit logs, and full database oversight. |
+| **`DOCTOR`** | `dr_sharma` | `<SEED_DOCTOR_PASSWORD>` | Patient lookup, polypharmacy screening, multi-hop pathway discovery. Prohibited from `/api/admin/*`. |
+| **`ADMIN`** | `admin` | `<SEED_ADMIN_PASSWORD>` | User account administration, audit logs, and full database oversight. |
 
 ---
 

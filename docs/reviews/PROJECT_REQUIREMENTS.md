@@ -317,7 +317,7 @@ This module directly addresses the reviewer’s critique about users and roles.
 * **Form Inputs:**
   * Username: `[ dr_kapoor ]`
   * Full Name: `[ Dr. Anita Kapoor, MD ]`
-  * Temporary Password: `[ DoctorPass#2026 ]`
+  * Temporary Password: `[ <APP_DOCTOR_DB_PASSWORD> ]`
   * Role Assignment: `role_doctor (Clinician)` OR `role_admin (Administrator)`
 * **Backend Action on Submission (`POST /api/admin/users`):**
   The server executes a multi-statement transaction:
@@ -326,7 +326,7 @@ This module directly addresses the reviewer’s critique about users and roles.
   DO $$
   BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dr_kapoor') THEN
-      CREATE USER dr_kapoor WITH PASSWORD 'DoctorPass#2026';
+      CREATE USER dr_kapoor WITH PASSWORD '<APP_DOCTOR_DB_PASSWORD>';
     END IF;
   END $$;
 

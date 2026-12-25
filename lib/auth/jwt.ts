@@ -1,8 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
-
-const SECRET_KEY = new TextEncoder().encode(
-  process.env.JWT_SECRET || process.env.AUTH_SECRET || 'dev_local_secret_key_dbms_mini_project_2026_pes_auth_token_key'
-);
+import { getJwtSecret } from '../config/env';
 
 export interface SessionPayload {
   userId: number;
@@ -12,10 +9,19 @@ export interface SessionPayload {
 }
 
 export const SESSION_COOKIE_NAME = 'drug_interaction_session';
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8; // 8 hours
 
-/**
- * Creates a signed JWT session token with a 24-hour expiration.
- */
+// "iss"/"aud" make a token minted for some other app with the same secret
+// unusable here. They are checked on verify.
+const ISSUER = 'rxgraph';
+const AUDIENCE = 'rxgraph-web';
+
+/** Derive the signing key lazily so a missing secret fails at first use with a clear message. */
+function signingKey(): Uint8Array {
+  return new TextEncoder().encode(getJwtSecret());
+}
+
+/** Creates a signed (HS256) JWT session token valid for SESSION_MAX_AGE_SECONDS. */
 export async function createSessionToken(payload: SessionPayload): Promise<string> {
   return new SignJWT({
     userId: payload.userId,
@@ -25,30 +31,36 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime('24h')
-    .sign(SECRET_KEY);
+    .setIssuer(ISSUER)
+    .setAudience(AUDIENCE)
+    .setExpirationTime(`${SESSION_MAX_AGE_SECONDS}s`)
+    .sign(signingKey());
 }
 
 /**
- * Verifies a JWT session token and returns the decoded payload, or null if invalid/expired.
+ * Verifies a session token. Returns the payload, or null if the token is
+ * malformed, tampered with, expired, or has the wrong issuer/audience.
+ * A missing JWT_SECRET is NOT swallowed: that is a deployment error and throws.
  */
 export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
+  const key = signingKey(); // throws ConfigError when misconfigured (on purpose)
   try {
-    const { payload } = await jwtVerify(token, SECRET_KEY, {
+    const { payload } = await jwtVerify(token, key, {
       algorithms: ['HS256'],
+      issuer: ISSUER,
+      audience: AUDIENCE,
     });
 
     if (
       typeof payload.userId === 'number' &&
       typeof payload.username === 'string' &&
-      typeof payload.role === 'string' &&
       (payload.role === 'DOCTOR' || payload.role === 'ADMIN')
     ) {
       return {
         userId: payload.userId,
         username: payload.username,
-        role: payload.role as 'DOCTOR' | 'ADMIN',
-        fullName: (payload.fullName as string) || '',
+        role: payload.role,
+        fullName: typeof payload.fullName === 'string' ? payload.fullName : '',
       };
     }
     return null;

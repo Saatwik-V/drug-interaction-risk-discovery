@@ -136,13 +136,8 @@ INSERT INTO prescriptions (patient_id, drug_id, dosage, frequency, status, presc
 SELECT setval('prescriptions_prescription_id_seq', (SELECT MAX(prescription_id) FROM prescriptions));
 
 -- ------------------------------------------------------------------------------
--- 8. SEED USER ACCOUNTS (AUTHENTICATION & RBAC)
+-- 8. USER ACCOUNTS ARE NOT SEEDED HERE
 -- ------------------------------------------------------------------------------
--- Pre-hashed passwords for development demonstration:
--- admin -> 'Admin@123'
--- dr_sharma -> 'Doctor@123'
-INSERT INTO user_accounts (user_id, username, password_hash, full_name, role, is_active) VALUES
-(1, 'admin', '$2b$10$B26dhZyVfX0XHvNtxofhIu3earkdclpsI2KQ6/cbSicnjjJQVQt2a', 'System Administrator', 'ADMIN', TRUE),
-(2, 'dr_sharma', '$2b$10$B26dhZyVfX0XHvNtxofhIuFNIXdPraLWZarK4ufY15U1D/ez9WZ8O', 'Dr. Ramesh Sharma, MD', 'DOCTOR', TRUE);
-
-SELECT setval('user_accounts_user_id_seq', (SELECT MAX(user_id) FROM user_accounts));
+-- Login accounts (admin, dr_sharma) are created by `npm run db:seed-users`
+-- (scripts/db/seed-users.ts), which hashes passwords taken from your private
+-- .env.local. No password or password hash is stored in this repository.

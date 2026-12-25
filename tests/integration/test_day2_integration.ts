@@ -10,6 +10,7 @@
  * 6. Edge cases: patient with < 2 medications, non-existent patient ID, negative ID.
  */
 
+import '../../scripts/db/env';
 import { orchestrateRiskAssessment } from '../../lib/risk-analysis/orchestrator';
 import {
   getAllPatients,

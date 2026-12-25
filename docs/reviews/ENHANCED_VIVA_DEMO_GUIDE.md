@@ -15,9 +15,9 @@ docker compose ps
 npm run dev
 ```
 
-1. **App:** `http://localhost:3000` — `dr_sharma` / `Doctor@123` (DOCTOR) or `admin` / `Admin@123` (ADMIN).
+1. **App:** `http://localhost:3000` — `dr_sharma` / `<SEED_DOCTOR_PASSWORD>` (DOCTOR) or `admin` / `<SEED_ADMIN_PASSWORD>` (ADMIN).
 2. **pgAdmin 4:** `localhost:5432` / `drug_interaction_db`, Query Tool open — verification only.
-3. **Neo4j Browser:** `http://localhost:7474` (`neo4j` / `password123`) — verification only.
+3. **Neo4j Browser:** `http://localhost:7474` (`neo4j` / `<NEO4J_PASSWORD>`) — verification only.
 
 Press **⌘K / Ctrl+K** anywhere to jump to a patient, screen, or lab demo.
 

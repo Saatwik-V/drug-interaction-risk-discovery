@@ -112,11 +112,11 @@ STARTING DAY 3 AUTHENTICATION & ROLE-BASED ACCESS CONTROL TEST SUITE
 ================================================================================
 
 >>> Test Case 1: Credential Authentication & Bcrypt Verification
-  [PASS] dr_sharma successfully authenticated with Doctor@123
+  [PASS] dr_sharma successfully authenticated with <SEED_DOCTOR_PASSWORD>
   [PASS] dr_sharma role is DOCTOR
   [PASS] dr_sharma full name returned
   [PASS] Password hash is strictly excluded from user object
-  [PASS] admin successfully authenticated with Admin@123
+  [PASS] admin successfully authenticated with <SEED_ADMIN_PASSWORD>
   [PASS] admin role is ADMIN
   [PASS] Rejected invalid password for existing account
   [PASS] Rejected non-existent user account
@@ -235,7 +235,7 @@ For a high-scoring demonstration before the course evaluation panel:
 4. **Neo4j Cypher Traversal & NoSQL CRUD**:
    - Execute:
      ```bash
-     docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p password123 < database/neo4j/03_queries.cypher
+     docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p <NEO4J_PASSWORD> < database/neo4j/03_queries.cypher
      ```
    - Point out the cycle-bounded variable-length path traversal:
      `MATCH path = (d1:Drug)-[r:INTERACTS_WITH*2..3]-(d2:Drug) WHERE ...`

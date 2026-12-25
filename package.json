@@ -7,11 +7,23 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "next lint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "setup:env": "bash scripts/setup-env.sh",
+    "db:setup": "bash scripts/db/setup-postgres.sh",
+    "db:seed-users": "tsx scripts/db/seed-users.ts",
+    "db:seed-neo4j": "tsx scripts/db/seed-neo4j.ts",
+    "test:unit": "tsx --test tests/unit-ts/*.test.ts",
     "test:integration": "tsx tests/integration/test_day2_integration.ts",
-    "test:auth": "tsx tests/integration/test_auth_rbac.ts"
+    "test:auth": "tsx tests/integration/test_auth_rbac.ts",
+    "test:python": "python3 -m unittest discover tests/unit/",
+    "test:e2e": "playwright test",
+    "check:secrets": "bash scripts/check-no-secrets.sh",
+    "fake:neo4j": "tsx tests/support/run-fake-neo4j.ts"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
     "bcryptjs": "^3.0.3",
     "dotenv": "^16.4.7",
     "jose": "^6.2.12",
@@ -21,14 +33,18 @@
     "next": "^14.2.24",
     "pg": "^8.13.3",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.13.8",
     "@types/pg": "^8.11.11",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^14.2.35",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3"
   }
