@@ -174,7 +174,7 @@ export default function AdminConsolePage() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1.1fr', gap: 28, alignItems: 'start' }}>
+      <div className="split split-admin">
         {/* Left Column: Registered Users Table */}
         <div className="card">
           <div className="card-header">

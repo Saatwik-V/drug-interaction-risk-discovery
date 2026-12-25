@@ -153,7 +153,7 @@ export default function AlertsPage() {
           </div>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.8fr', gap: 24, alignItems: 'start' }}>
+        <div className="split split-alerts">
           {/* Assessment List Column */}
           <div className="card" style={{ padding: 18 }}>
             <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 14 }}>
@@ -271,7 +271,7 @@ export default function AlertsPage() {
               )}
 
               {/* Summary Badges */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 12, marginBottom: 24 }}>
                 <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: 12, borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Active Drugs</div>
                   <div style={{ fontSize: '1.4rem', fontWeight: 800 }}>{selectedAssessment.total_active_medications}</div>

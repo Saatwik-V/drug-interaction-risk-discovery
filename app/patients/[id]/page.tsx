@@ -424,7 +424,7 @@ export default function PatientDetailPage() {
                 background: 'rgba(0, 0, 0, 0.3)',
                 border: '1px solid var(--border-subtle)',
                 display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
                 gap: 10,
                 maxWidth: 520,
               }}

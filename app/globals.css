@@ -1400,3 +1400,12 @@ select.input-field option, .form-select option {
   .finding .finding-kind { grid-column: 1 / -1; justify-self: start; }
 }
 @media (prefers-reduced-motion: reduce) { .rg-flow { animation: none; } }
+
+/* Two-column page layouts that stack on narrow screens */
+.split { display: grid; gap: 24px; align-items: start; }
+.split > * { min-width: 0; }
+.split-admin { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.1fr); gap: 28px; }
+.split-alerts { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr); }
+@media (max-width: 900px) {
+  .split-admin, .split-alerts { grid-template-columns: minmax(0, 1fr); }
+}
