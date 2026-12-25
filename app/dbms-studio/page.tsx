@@ -19,6 +19,13 @@ function severityBadgeClassForGraph(severity: string | undefined): string {
   return 'badge-unknown';
 }
 
+/** A random throw-away password for the demo user form, generated in the browser (never stored). */
+function generateDemoPassword(): string {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export default function DbmsStudioPage() {
   const { addToast } = useToast();
   const [activeTab, setActiveTab] = useState<
@@ -68,7 +75,23 @@ export default function DbmsStudioPage() {
 
   // Tab 3: Stored Procedures State
   const [procedurePatientName, setProcedurePatientName] = useState<string>('Robert Vance');
-  const [procedureDoctor, setProcedureDoctor] = useState('dr_sharma');
+  // The clinician recorded in the audit row is the signed-in user (the server ignores any client value).
+  const [procedureDoctor, setProcedureDoctor] = useState('(signed-in user)');
+  const [cohort, setCohort] = useState<string[]>([]);
+  useEffect(() => {
+    fetch('/api/patients')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) setCohort((d.data as { full_name: string }[]).map((p) => p.full_name));
+      })
+      .catch(() => {});
+    fetch('/api/auth/me')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) setProcedureDoctor(d.user.username);
+      })
+      .catch(() => {});
+  }, []);
   const [procedureNotes, setProcedureNotes] = useState('Evaluation studio direct screening test');
   const [procedureResult, setProcedureResult] = useState<any | null>(null);
   const [procedureLoading, setProcedureLoading] = useState(false);
@@ -90,7 +113,7 @@ export default function DbmsStudioPage() {
   const [appProfiles, setAppProfiles] = useState<any[]>([]);
   const [newUsername, setNewUsername] = useState(generateDemoUsername);
   const [newFullName, setNewFullName] = useState('Dr. Anita Kapoor, MD');
-  const [newPassword, setNewPassword] = useState('DoctorPass#2026');
+  const [newPassword, setNewPassword] = useState(generateDemoPassword);
   const [newRole, setNewRole] = useState<'DOCTOR' | 'ADMIN'>('DOCTOR');
   const [dclResult, setDclResult] = useState<any | null>(null);
   const [dclLoading, setDclLoading] = useState(false);
@@ -448,7 +471,6 @@ export default function DbmsStudioPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           patientName: procedurePatientName.trim(),
-          doctorUsername: procedureDoctor,
           notes: procedureNotes,
         }),
       });
@@ -1224,7 +1246,7 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: 4 }}>
-                    Patient Full Name (e.g. Robert Vance, Sarah Connor, James Wilson, Diana Prince):
+                    Patient Full Name (pick one from the cohort list):
                   </label>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <input
@@ -1241,10 +1263,9 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
                       value={procedurePatientName}
                       onChange={(e) => setProcedurePatientName(e.target.value)}
                     >
-                      <option value="Robert Vance">Robert Vance (Patient 1)</option>
-                      <option value="Sarah Connor">Sarah Connor (Patient 2)</option>
-                      <option value="James Wilson">James Wilson (Patient 3)</option>
-                      <option value="Diana Prince">Diana Prince (Patient 4)</option>
+                      {cohort.map((name) => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
                     </select>
                   </div>
                   <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: 4 }}>
@@ -1259,7 +1280,9 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
                     type="text"
                     className="input-field"
                     value={procedureDoctor}
-                    onChange={(e) => setProcedureDoctor(e.target.value)}
+                    readOnly
+                    aria-readonly="true"
+                    title="Taken from your signed-in session"
                   />
                 </div>
                 <div>

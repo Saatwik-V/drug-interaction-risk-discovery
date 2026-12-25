@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, getPostgresPool } from '@/lib/postgres/client';
-import { requireRole, handleAuthError } from '@/lib/auth/session';
+import { requireRole } from '@/lib/auth/session';
+import { toErrorResponse } from '@/lib/api/respond';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
         ) AS member_of
       FROM pg_roles r
       WHERE r.rolname IN ('role_doctor', 'role_admin', 'app_doctor_user', 'app_admin_user')
-         OR r.rolname LIKE 'dr_%'
+         OR r.rolname IN (SELECT username FROM user_accounts)
       ORDER BY r.rolcanlogin DESC, r.rolname ASC;
     `;
     const engineRes = await query(engineRolesSql, [], 'DEFAULT');
@@ -42,8 +43,8 @@ export async function GET(request: NextRequest) {
       tier1ApplicationProfiles: appRes.rows,
       tier2PostgresEngineRoles: engineRes.rows,
     });
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }
 
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest) {
         message: 'Security Violation: app_doctor_user was able to read user_accounts!',
       });
     } catch (dbErr: any) {
+      // The error here is the EXPECTED outcome (permission denied) and is shown on purpose.
       const executionMs = Date.now() - startTime;
       return NextResponse.json({
         success: true,
@@ -83,7 +85,7 @@ export async function POST(request: NextRequest) {
           `Table "user_accounts" has REVOKE ALL ON user_accounts FROM role_doctor, preventing credential theft at the DBMS kernel level.`,
       });
     }
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }

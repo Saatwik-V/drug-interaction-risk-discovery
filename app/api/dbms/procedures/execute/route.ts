@@ -1,69 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/postgres/client';
-import { requireRole, handleAuthError } from '@/lib/auth/session';
+import { requireRole } from '@/lib/auth/session';
+import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
+import { procedureSchema } from '@/lib/validation/schemas';
 
 export const dynamic = 'force-dynamic';
 
+/**
+ * DBMS Studio: calls the stored PL/pgSQL function fn_perform_patient_direct_screening
+ * through the DOCTOR connection. The author recorded in the assessment is the
+ * signed-in user, never a name from the request body.
+ */
 export async function POST(request: NextRequest) {
   try {
-    await requireRole(request, ['DOCTOR', 'ADMIN']);
+    const session = await requireRole(request, ['DOCTOR', 'ADMIN']);
+    const { patientName, patientId, notes } = await parseBody(request, procedureSchema);
+    const auditNotes = notes || 'Direct screening run via DBMS Evaluation Studio';
 
-    const body = await request.json();
-    const { patientName, patientId, doctorUsername, notes } = body || {};
+    const lookup = patientName
+      ? await query(`SELECT patient_id, full_name, mrn FROM patients WHERE LOWER(full_name) = LOWER($1);`, [patientName], 'DOCTOR')
+      : await query(`SELECT patient_id, full_name, mrn FROM patients WHERE patient_id = $1;`, [patientId], 'DOCTOR');
 
-    const targetPatientName = (patientName || (isNaN(Number(patientId)) ? String(patientId) : '') || '').trim();
-    const clinician = doctorUsername?.trim() || 'dr_sharma';
-    const auditNotes = notes?.trim() || 'Direct screening run via DBMS Evaluation Studio';
-
-    if (!targetPatientName && !patientId) {
-      return NextResponse.json(
-        { success: false, error: 'Patient Full Name is required.' },
-        { status: 400 }
-      );
+    if (lookup.rows.length === 0) {
+      return errorResponse('No patient with that name or id exists. Pick a patient from the list.', 404);
     }
-
-    // Lookup patient by full_name (with patientId fallback)
-    let patientRow: any = null;
-    if (targetPatientName) {
-      const pCheck = await query(
-        `SELECT patient_id, full_name, mrn FROM patients WHERE LOWER(full_name) = LOWER($1);`,
-        [targetPatientName],
-        'DOCTOR'
-      );
-      if (pCheck.rows.length === 0) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `Patient with full_name "${targetPatientName}" does not exist. Pick a valid patient from the cohort (e.g. Robert Vance, Sarah Connor, James Wilson, Diana Prince).`,
-          },
-          { status: 404 }
-        );
-      }
-      patientRow = pCheck.rows[0];
-    } else {
-      const pCheck = await query(
-        `SELECT patient_id, full_name, mrn FROM patients WHERE patient_id = $1;`,
-        [parseInt(patientId, 10)],
-        'DOCTOR'
-      );
-      if (pCheck.rows.length === 0) {
-        return NextResponse.json(
-          { success: false, error: `Patient #${patientId} does not exist.` },
-          { status: 404 }
-        );
-      }
-      patientRow = pCheck.rows[0];
-    }
+    const patientRow = lookup.rows[0];
 
     const startTime = Date.now();
-
-    // Call stored PL/pgSQL function fn_perform_patient_direct_screening using full_name
     const res = await query(
       `SELECT * FROM fn_perform_patient_direct_screening($1::VARCHAR, $2, $3);`,
-      [patientRow.full_name, clinician, auditNotes],
+      [patientRow.full_name, session.username, auditNotes],
       'DOCTOR'
     );
-
     const executionMs = Date.now() - startTime;
 
     return NextResponse.json({
@@ -72,13 +40,13 @@ export async function POST(request: NextRequest) {
       patientName: patientRow.full_name,
       patientId: patientRow.patient_id,
       mrn: patientRow.mrn,
-      clinician,
+      clinician: session.username,
       auditNotes,
       executionMs,
       rowsReturned: res.rows.length,
       data: res.rows,
     });
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }

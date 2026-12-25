@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { query, getAdminDclPool } from '../postgres/client';
+import { ApiError } from '../api/errors';
 
 export interface UserAccount {
   userId: number;
@@ -8,6 +9,20 @@ export interface UserAccount {
   role: 'DOCTOR' | 'ADMIN';
   isActive: boolean;
   createdAt: string;
+}
+
+// A valid bcrypt hash of a random string nobody knows; only used to burn time.
+const DUMMY_HASH = '$2b$10$x5Dun7gJPjHbgJCU8DI9F.8W8qMyCLUwMlgD9v2KRTaYJ.uiuzKoa'; // secret-scan: allow (hash of a random throw-away string)
+
+/** PostgreSQL role names the app must never create, alter or drop. */
+const RESERVED_ROLE_NAMES = new Set([
+  'postgres', 'public', 'admin', 'root', 'role_doctor', 'role_admin',
+  'app_doctor_user', 'app_admin_user', 'dr_sharma',
+]);
+
+export function isReservedRoleName(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  return RESERVED_ROLE_NAMES.has(n) || n.startsWith('pg_') || n.startsWith('app_');
 }
 
 interface UserRow {
@@ -41,6 +56,9 @@ export async function authenticateUser(
   const user = res.rows[0];
 
   if (!user) {
+    // Spend the same time as a real check so response time does not reveal
+    // whether the username exists (user enumeration).
+    await bcrypt.compare(plainPassword, DUMMY_HASH);
     return null;
   }
 
@@ -114,15 +132,17 @@ export async function createUser(data: {
   role: 'DOCTOR' | 'ADMIN';
 }): Promise<UserAccount & { dclExecuted?: string[] }> {
   const normalizedUsername = data.username.trim().toLowerCase();
-  if (normalizedUsername.length < 3) {
-    throw new Error('Username must be at least 3 characters long.');
+  // These checks repeat the zod schema on purpose: this function is also called
+  // directly (tests, scripts), and it builds SQL text for CREATE USER, so it must
+  // protect itself instead of trusting its caller.
+  if (!/^[a-z][a-z0-9_]{2,31}$/.test(normalizedUsername)) {
+    throw new Error('Username must be 3-32 characters: start with a letter, then a-z, 0-9 or underscore.');
   }
-  // Sanitize username to valid SQL identifier for CREATE USER
-  if (!/^[a-z0-9_]+$/.test(normalizedUsername)) {
-    throw new Error('Username can only contain alphanumeric characters and underscores.');
+  if (isReservedRoleName(normalizedUsername)) {
+    throw new Error('That username is reserved.');
   }
-  if (!data.password || data.password.length < 6) {
-    throw new Error('Password must be at least 6 characters long.');
+  if (!data.password || data.password.length < 12) {
+    throw new Error('Password must be at least 12 characters long.');
   }
   if (!['DOCTOR', 'ADMIN'].includes(data.role)) {
     throw new Error("Invalid role specified. Role must be 'DOCTOR' or 'ADMIN'.");
@@ -166,11 +186,12 @@ export async function createUser(data: {
     const dclSql = `
       DO $dcl$
       BEGIN
-        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${normalizedUsername}') THEN
-          EXECUTE format('CREATE USER %I WITH PASSWORD %L', '${normalizedUsername}', ${escapedPassword}::text);
-        ELSE
-          EXECUTE format('ALTER USER %I WITH PASSWORD %L', '${normalizedUsername}', ${escapedPassword}::text);
+        -- Never ALTER an existing role: that would let an app admin reset the
+        -- password of any PostgreSQL login (including the superuser).
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${normalizedUsername}') THEN
+          RAISE EXCEPTION 'A PostgreSQL role named % already exists', '${normalizedUsername}';
         END IF;
+        EXECUTE format('CREATE USER %I WITH PASSWORD %L', '${normalizedUsername}', ${escapedPassword}::text);
         EXECUTE format('GRANT %I TO %I', '${dbRole}', '${normalizedUsername}');
       END $dcl$;
     `;
@@ -181,7 +202,13 @@ export async function createUser(data: {
     // Roll back the Tier 1 application row rather than reporting a "Two-Tier
     // user created" success when the Tier 2 DCL half never actually happened.
     await query(`DELETE FROM user_accounts WHERE user_id = $1;`, [newUser.user_id], 'ADMIN');
-    throw new Error(`PostgreSQL DCL execution failed (CREATE USER/GRANT): ${dclErr.message}`);
+    console.error('DCL failure while creating user:', dclErr.message);
+    throw new ApiError(
+      /already exists/.test(dclErr.message)
+        ? 'A PostgreSQL role with that name already exists.'
+        : 'PostgreSQL could not create the login role (CREATE USER / GRANT failed).',
+      /already exists/.test(dclErr.message) ? 409 : 500
+    );
   } finally {
     dclClient.release();
   }
@@ -207,6 +234,9 @@ export async function deleteUser(username: string): Promise<{ dclExecuted: strin
   if (!/^[a-z0-9_]+$/.test(normalizedUsername)) {
     throw new Error('Username can only contain alphanumeric characters and underscores.');
   }
+  if (isReservedRoleName(normalizedUsername)) {
+    throw new Error('That account is protected and cannot be removed.');
+  }
   const dclExecuted: string[] = [];
 
   // Same bind-parameter pitfall as createUser(): DO blocks cannot accept
@@ -226,8 +256,8 @@ export async function deleteUser(username: string): Promise<{ dclExecuted: strin
     await superPool.query(dropSql);
     dclExecuted.push(`DROP USER ${normalizedUsername};`);
   } catch (dclErr: any) {
-    console.error('DCL execution error while dropping user:', dclErr);
-    throw new Error(`PostgreSQL DCL execution failed (DROP USER): ${dclErr.message}`);
+    console.error('DCL execution error while dropping user:', dclErr.message);
+    throw new ApiError('PostgreSQL could not drop the login role.', 500);
   }
 
   await query(`DELETE FROM user_accounts WHERE LOWER(username) = $1;`, [normalizedUsername], 'ADMIN');

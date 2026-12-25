@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/postgres/client';
-import { requireRole, handleAuthError } from '@/lib/auth/session';
+import { requireRole } from '@/lib/auth/session';
+import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
+import { queryExecuteSchema } from '@/lib/validation/schemas';
 
 export const dynamic = 'force-dynamic';
 
@@ -191,8 +193,8 @@ export async function GET(request: NextRequest) {
         explanation: q.explanation,
       })),
     });
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }
 
@@ -200,13 +202,13 @@ export async function POST(request: NextRequest) {
   try {
     await requireRole(request, ['DOCTOR', 'ADMIN']);
 
-    const body = await request.json();
-    const queryId = parseInt(body?.queryId || '1', 10);
+    // The client sends only an id. The SQL text always comes from the
+    // SHOWCASE_QUERIES whitelist above; nothing from the request is ever
+    // executed as SQL. These queries are SELECT-only and run as the doctor role.
+    const { queryId } = await parseBody(request, queryExecuteSchema);
 
     const queryConfig = SHOWCASE_QUERIES[queryId];
-    if (!queryConfig) {
-      return NextResponse.json({ success: false, error: 'Invalid query ID.' }, { status: 400 });
-    }
+    if (!queryConfig) return errorResponse('Invalid query ID.', 400);
 
     const startTime = Date.now();
     const res = await query(queryConfig.sql, [], 'DOCTOR');
@@ -223,7 +225,7 @@ export async function POST(request: NextRequest) {
       rowsReturned: res.rows.length,
       data: res.rows,
     });
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }

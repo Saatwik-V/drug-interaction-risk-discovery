@@ -1,4 +1,5 @@
 import { runCypher } from './client';
+import { toNum } from './graph-service';
 
 export interface GraphNode {
   id: string;
@@ -60,10 +61,10 @@ export async function getGraphOverview(): Promise<GraphOverview> {
       labelsOrTypes: string[];
       properties: string[];
     }>('SHOW CONSTRAINTS YIELD name, type, entityType, labelsOrTypes, properties RETURN name, type, entityType, labelsOrTypes, properties;'),
-    runCypher<{ nodeCount: { low: number } | number; edgeCount: { low: number } | number }>(
+    runCypher<{ nodeCount: unknown; edgeCount: unknown }>(
       'MATCH (d:Drug) WITH count(d) AS nodeCount MATCH ()-[r:INTERACTS_WITH]->() RETURN nodeCount, count(r) AS edgeCount;'
     ),
-    runCypher<{ drug: string; degreeCentrality: { low: number } | number }>(
+    runCypher<{ drug: string; degreeCentrality: unknown }>(
       `MATCH (d:Drug)-[r:INTERACTS_WITH]-()
        RETURN d.canonical_name AS drug, count(r) AS degreeCentrality
        ORDER BY degreeCentrality DESC
@@ -77,9 +78,6 @@ export async function getGraphOverview(): Promise<GraphOverview> {
       `MATCH (a:Drug)-[r:INTERACTS_WITH]->(b:Drug) RETURN a, r, b ORDER BY a.canonical_name;`
     ),
   ]);
-
-  const toNum = (val: { low: number } | number): number =>
-    typeof val === 'object' && val !== null ? val.low : val;
 
   const nodeMap = new Map<string, GraphNode>();
   const edges: GraphEdge[] = [];

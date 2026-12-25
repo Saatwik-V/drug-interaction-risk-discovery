@@ -3,11 +3,13 @@
 import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import NetworkCanvas from '@/components/ui/NetworkCanvas';
+import { safeRedirectPath } from '@/lib/validation/schemas';
 
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const from = searchParams.get('from') || '/dashboard';
+  // Only same-site relative paths are honoured (prevents open redirects).
+  const from = safeRedirectPath(searchParams.get('from'));
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -43,9 +45,9 @@ function LoginFormContent() {
     }
   };
 
-  const handleQuickFill = (demoUser: string, demoPass: string) => {
+  // Fills only the username. Passwords are never stored in the app or the repo.
+  const handleQuickFill = (demoUser: string) => {
     setUsername(demoUser);
-    setPassword(demoPass);
     setError(null);
   };
 
@@ -181,7 +183,7 @@ function LoginFormContent() {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => handleQuickFill('dr_sharma', 'Doctor@123')}
+              onClick={() => handleQuickFill('dr_sharma')}
               style={{ fontSize: '0.78rem', justifyContent: 'flex-start', padding: '8px 10px' }}
             >
               <span className="badge badge-doctor" style={{ padding: '2px 6px', fontSize: '0.68rem' }}>
@@ -193,7 +195,7 @@ function LoginFormContent() {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => handleQuickFill('admin', 'Admin@123')}
+              onClick={() => handleQuickFill('admin')}
               style={{ fontSize: '0.78rem', justifyContent: 'flex-start', padding: '8px 10px' }}
             >
               <span className="badge badge-admin" style={{ padding: '2px 6px', fontSize: '0.68rem' }}>

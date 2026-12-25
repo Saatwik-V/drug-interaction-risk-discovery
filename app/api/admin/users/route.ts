@@ -1,50 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireRole, handleAuthError } from '@/lib/auth/session';
-import { getAllUsers, createUser, deleteUser } from '@/lib/auth/auth-service';
+import { requireRole } from '@/lib/auth/session';
+import { getAllUsers, createUser, deleteUser, isReservedRoleName } from '@/lib/auth/auth-service';
+import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
+import { createUserSchema } from '@/lib/validation/schemas';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    // Strictly restrict to ADMIN role
     await requireRole(request, ['ADMIN']);
-
     const users = await getAllUsers();
-    return NextResponse.json({
-      success: true,
-      data: users,
-      count: users.length,
-    });
+    return NextResponse.json({ success: true, data: users, count: users.length });
   } catch (error) {
-    return handleAuthError(error);
+    return toErrorResponse(error);
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    // Strictly restrict to ADMIN role
     await requireRole(request, ['ADMIN']);
-
-    const body = await request.json();
-    const { username, password, fullName, role } = body || {};
-
-    if (!username || !password || !fullName || !role) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Missing required fields: username, password, fullName, role.',
-        },
-        { status: 400 }
-      );
+    const input = await parseBody(request, createUserSchema);
+    if (isReservedRoleName(input.username)) {
+      return errorResponse('That username is reserved.', 400);
     }
-
-    const newUser = await createUser({
-      username,
-      password,
-      fullName,
-      role,
-    });
-
+    const newUser = await createUser(input);
     return NextResponse.json(
       {
         success: true,
@@ -54,67 +33,39 @@ export async function POST(request: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (error: any) {
-    // Catch unique constraint violations on username
-    if (error.code === '23505') {
-      return NextResponse.json(
-        { success: false, error: 'A user account with this username already exists.' },
-        { status: 409 }
-      );
-    }
-    return NextResponse.json(
-      { success: false, error: error.message || 'Failed to create user account.' },
-      { status: 400 }
-    );
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }
 
 /**
  * Self-clean endpoint for the DCL demo: reverses a user created via the
- * DBMS Studio Tab 6 flow (DROP USER engine role + delete application profile
- * row), so the two-tier user-creation demo can be re-run repeatedly without
- * ever hitting a username collision or requiring a terminal/psql cleanup.
- * Seeded demonstration accounts are protected from deletion.
+ * DBMS Studio flow (DROP USER engine role + delete application profile row).
+ * Seeded accounts and reserved names are protected from deletion.
  */
 export async function DELETE(request: NextRequest) {
   try {
-    await requireRole(request, ['ADMIN']);
+    const session = await requireRole(request, ['ADMIN']);
+    const username = (new URL(request.url).searchParams.get('username') || '').trim().toLowerCase();
 
-    const { searchParams } = new URL(request.url);
-    const username = (searchParams.get('username') || '').trim().toLowerCase();
-
-    if (!username) {
-      return NextResponse.json({ success: false, error: 'Missing username parameter.' }, { status: 400 });
+    if (!/^[a-z][a-z0-9_]{2,31}$/.test(username)) {
+      return errorResponse('Missing or invalid username parameter.', 400);
+    }
+    if (isReservedRoleName(username) || username === session.username.toLowerCase()) {
+      return errorResponse(`Refusing to delete protected account '${username}'.`, 400);
     }
 
-    const PROTECTED_USERNAMES = ['admin', 'dr_sharma'];
-    if (PROTECTED_USERNAMES.includes(username)) {
-      return NextResponse.json(
-        { success: false, error: `Refusing to delete protected seed account '${username}'.` },
-        { status: 400 }
-      );
-    }
-
-    // Without this check, DROP USER IF EXISTS and DELETE ... WHERE username=…
-    // both silently affect zero rows for a username that was never real,
-    // and the endpoint reported success anyway — misleading for a demo
-    // where "delete this account" should mean something concrete happened.
     const existing = await getAllUsers();
-    if (!existing.some((u) => u.username.toLowerCase() === username)) {
-      return NextResponse.json(
-        { success: false, error: `No account named '${username}' exists.` },
-        { status: 404 }
-      );
-    }
+    const target = existing.find((u) => u.username.toLowerCase() === username);
+    if (!target) return errorResponse(`No account named '${username}' exists.`, 404);
 
     const result = await deleteUser(username);
-
     return NextResponse.json({
       success: true,
       message: `User ${username} removed from both PostgreSQL engine (DROP USER) and application profile layer.`,
       dclExecuted: result.dclExecuted,
     });
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }
