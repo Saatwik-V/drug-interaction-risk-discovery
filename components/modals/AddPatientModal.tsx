@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { errorMessage } from '@/lib/ui/error-message';
 
 interface AddPatientModalProps {
   isOpen: boolean;
@@ -44,8 +45,8 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
 
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Error communicating with database.');
+    } catch (err) {
+      setError(errorMessage(err) || 'Error communicating with database.');
     } finally {
       setLoading(false);
     }

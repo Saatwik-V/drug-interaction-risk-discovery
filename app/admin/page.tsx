@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import ForbiddenPanel from '@/components/ui/ForbiddenPanel';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { errorMessage } from '@/lib/ui/error-message';
 
 const PROTECTED_USERNAMES = ['admin', 'dr_sharma'];
 
@@ -56,8 +57,8 @@ export default function AdminConsolePage() {
       } else {
         throw new Error(data.error || 'Failed to parse user accounts response.');
       }
-    } catch (err: any) {
-      setError(err.message || 'Error communicating with administration services.');
+    } catch (err) {
+      setError(errorMessage(err) || 'Error communicating with administration services.');
     } finally {
       setLoading(false);
     }

@@ -5,6 +5,7 @@ import SqlCodeViewer from '@/components/ui/SqlCodeViewer';
 import VerifyOnDisk from '@/components/ui/VerifyOnDisk';
 import InteractionGraphViewer from '@/components/graph/InteractionGraphViewer';
 import { useToast } from '@/components/ui/Toast';
+import { errorMessage } from '@/lib/ui/error-message';
 
 function generateDemoUsername(): string {
   const suffix = Math.floor(1000 + Math.random() * 9000);
@@ -458,8 +459,8 @@ export default function DbmsStudioPage() {
       if (!res.ok || !data.success) throw new Error(data.error || 'BEFORE trigger demo failed.');
       setBeforeResult(data);
       addToast({ type: 'success', title: `Trigger fired: ${data.triggerFired}`, message: 'end_date was filled in by the BEFORE trigger. The transaction was rolled back.' });
-    } catch (err: any) {
-      addToast({ type: 'error', title: 'BEFORE trigger demo failed', message: err.message });
+    } catch (err) {
+      addToast({ type: 'error', title: 'BEFORE trigger demo failed', message: errorMessage(err) });
     } finally {
       setBeforeLoading(false);
     }

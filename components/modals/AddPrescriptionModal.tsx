@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { errorMessage } from '@/lib/ui/error-message';
 
 interface AddPrescriptionModalProps {
   isOpen: boolean;
@@ -41,7 +42,7 @@ export default function AddPrescriptionModal({
             setSelectedDrugId(data.data[0].drug_id);
           }
         }
-      } catch (err: any) {
+      } catch (err) {
         console.error('Failed to load drugs master list:', err);
       }
     }
@@ -77,8 +78,8 @@ export default function AddPrescriptionModal({
 
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Error recording medication order.');
+    } catch (err) {
+      setError(errorMessage(err) || 'Error recording medication order.');
     } finally {
       setLoading(false);
     }

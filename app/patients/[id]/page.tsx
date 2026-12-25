@@ -7,6 +7,7 @@ import AddPrescriptionModal from '@/components/modals/AddPrescriptionModal';
 import RiskView from '@/components/risk/RiskView';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
+import { errorMessage } from '@/lib/ui/error-message';
 
 interface Patient {
   patient_id: number;
@@ -128,8 +129,8 @@ export default function PatientDetailPage() {
       } else {
         throw new Error(data.error || 'Failed to parse patient response.');
       }
-    } catch (err: any) {
-      setError(err.message || 'Error communicating with database services.');
+    } catch (err) {
+      setError(errorMessage(err) || 'Error communicating with database services.');
     } finally {
       setLoading(false);
     }
@@ -177,12 +178,12 @@ export default function PatientDetailPage() {
         title: 'Risk Discovery Completed',
         message: `Found ${data.data.summary.direct_interaction_count} direct and ${data.data.summary.multi_hop_candidate_count} multi-hop candidate paths.`,
       });
-    } catch (err: any) {
-      setScreenError(err.message || 'Error occurred during cross-database risk evaluation.');
+    } catch (err) {
+      setScreenError(errorMessage(err) || 'Error occurred during cross-database risk evaluation.');
       addToast({
         type: 'error',
         title: 'Screening Failed',
-        message: err.message,
+        message: errorMessage(err),
       });
     } finally {
       setAnalyzing(false);
@@ -210,8 +211,8 @@ export default function PatientDetailPage() {
         setEditingRxId(null);
         loadPatientData();
       }
-    } catch (err: any) {
-      addToast({ type: 'error', title: 'Update Failed', message: err.message });
+    } catch (err) {
+      addToast({ type: 'error', title: 'Update Failed', message: errorMessage(err) });
     }
   };
 
@@ -240,8 +241,8 @@ export default function PatientDetailPage() {
         });
         loadPatientData();
       }
-    } catch (err: any) {
-      addToast({ type: 'error', title: 'Error', message: err.message });
+    } catch (err) {
+      addToast({ type: 'error', title: 'Error', message: errorMessage(err) });
     } finally {
       setDiscontinueLoading(false);
       setPendingDiscontinue(null);
@@ -270,8 +271,8 @@ export default function PatientDetailPage() {
       } else {
         addToast({ type: 'error', title: 'Delete Failed', message: data.error });
       }
-    } catch (err: any) {
-      addToast({ type: 'error', title: 'Error', message: err.message });
+    } catch (err) {
+      addToast({ type: 'error', title: 'Error', message: errorMessage(err) });
     } finally {
       setHardDeleteLoading(false);
       setPendingHardDelete(null);
@@ -313,8 +314,8 @@ export default function PatientDetailPage() {
       } else {
         addToast({ type: 'error', title: 'Update Failed', message: data.error });
       }
-    } catch (err: any) {
-      addToast({ type: 'error', title: 'Error', message: err.message });
+    } catch (err) {
+      addToast({ type: 'error', title: 'Error', message: errorMessage(err) });
     } finally {
       setEditPatientLoading(false);
     }
