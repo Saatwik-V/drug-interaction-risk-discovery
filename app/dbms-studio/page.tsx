@@ -213,6 +213,8 @@ export default function DbmsStudioPage() {
       loadStarNetwork(starNetworkDrug);
       loadGraphOverview();
     }
+  // Re-run only when the tab changes; the loaders are intentionally not dependencies.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
   // Load Table DDL
@@ -1521,7 +1523,7 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
             RUBRIC DEMO: DDL &amp; SCHEMA ARCHITECTURE
           </span>
           <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#f8fafc' }}>
-            Live Schema Catalog &amp; "Show Create Table" DDL Reconstructor
+            Live Schema Catalog &amp; &quot;Show Create Table&quot; DDL Reconstructor
           </h2>
           <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginTop: 4 }}>
             Satisfies evaluator request to inspect table columns and full <code>CREATE TABLE</code> DDL statements directly in the UI.
@@ -1594,7 +1596,7 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
 
               <div>
                 <h4 style={{ fontSize: '0.9rem', fontWeight: 700, color: '#f8fafc', marginBottom: 8 }}>
-                  Reconstructed "Show Create Table" DDL
+                  Reconstructed &quot;Show Create Table&quot; DDL
                 </h4>
                 <SqlCodeViewer
                   title={`CREATE TABLE public.${selectedTable}`}
