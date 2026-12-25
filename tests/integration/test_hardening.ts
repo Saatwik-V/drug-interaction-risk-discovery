@@ -138,10 +138,10 @@ async function main() {
 
     console.log('\n>>> Two-tier user creation (admin only)');
     const admin = await session('admin', requireEnv('SEED_ADMIN_PASSWORD'));
-    const asDoctor = await api(doctor.cookie, '/api/admin/users', { method: 'POST', body: JSON.stringify({ username: 'sneaky_user', password: 'a-long-password-123', fullName: 'S', role: 'ADMIN' }) });
+    const asDoctor = await api(doctor.cookie, '/api/admin/users', { method: 'POST', body: JSON.stringify({ username: 'sneaky_user', password: 'a-long-password-123', fullName: 'S', role: 'ADMIN' }) });  // secret-scan: allow (test input)
     check(asDoctor.status === 403, 'a doctor cannot create users');
     for (const reserved of ['postgres', 'app_admin_user', 'role_admin', 'pg_monitor']) {
-      const r = await api(admin.cookie, '/api/admin/users', { method: 'POST', body: JSON.stringify({ username: reserved, password: 'a-long-password-123', fullName: 'X', role: 'DOCTOR' }) });
+      const r = await api(admin.cookie, '/api/admin/users', { method: 'POST', body: JSON.stringify({ username: reserved, password: 'a-long-password-123', fullName: 'X', role: 'DOCTOR' }) });  // secret-scan: allow (test input)
       check(r.status === 400, `reserved PostgreSQL role name "${reserved}" is refused`);
     }
     const weak = await api(admin.cookie, '/api/admin/users', { method: 'POST', body: JSON.stringify({ username: 'weak_pw_user', password: 'short', fullName: 'X', role: 'DOCTOR' }) });

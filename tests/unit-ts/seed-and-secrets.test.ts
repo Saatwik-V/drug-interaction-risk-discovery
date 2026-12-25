@@ -50,9 +50,9 @@ test('secret scan fails on a tracked .env file', () => {
 });
 
 test('secret scan fails on a hard-coded password, a URL password and a private key', () => {
-  assert.equal(scanRepoWith({ 'a.ts': "const password = 'hunter2hunter2';\n" }).status, 1);
-  assert.equal(scanRepoWith({ 'a.ts': 'const u = "postgresql://app:Sup3rSecret@db:5432/x";\n' }).status, 1);
-  assert.equal(scanRepoWith({ 'k.txt': '-----BEGIN RSA PRIVATE KEY-----\nabc\n' }).status, 1);
+  assert.equal(scanRepoWith({ 'a.ts': "const password = 'hunter2hunter2';\n" }).status, 1);  // secret-scan: allow (test input)
+  assert.equal(scanRepoWith({ 'a.ts': 'const u = "postgresql://app:Sup3rSecret@db:5432/x";\n' }).status, 1);  // secret-scan: allow (test input)
+  assert.equal(scanRepoWith({ 'k.txt': '-----BEGIN RSA PRIVATE KEY-----\nabc\n' }).status, 1);  // secret-scan: allow (test input)
 });
 
 test('secret scan honours the explicit allow marker', () => {

@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main, improve/resume-ready]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Lint, types, unit tests, secret scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas
+      - run: npm ci
+      - name: Secret scan
+        run: bash scripts/check-no-secrets.sh
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit tests (TypeScript)
+        run: npm run test:unit
+      - name: Python tests
+        run: npm run test:python
+      - name: Mutation sanity (the tests must fail when the code is broken)
+        run: bash scripts/mutation-sanity.sh
+      - name: npm audit (report only; the open advisories need a Next.js major upgrade, see docs/security.md)
+        run: npm audit --omit=dev || true
+
+  integration:
+    name: Build, integration tests with real PostgreSQL and Neo4j, browser test
+    runs-on: ubuntu-24.04
+    needs: static
+    env:
+      # Throw-away passwords for service containers that live only for this run.
+      POSTGRES_PASSWORD: ci-pg-${{ github.run_id }}-${{ github.run_attempt }}
+      NEO4J_PASSWORD: ci-neo-${{ github.run_id }}-${{ github.run_attempt }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-pg-${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_DB: drug_interaction_db
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      neo4j:
+        image: neo4j:5
+        env:
+          NEO4J_AUTH: neo4j/ci-neo-${{ github.run_id }}-${{ github.run_attempt }}
+        ports: ['7687:7687', '7474:7474']
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p ci-neo-${{ github.run_id }}-${{ github.run_attempt }} 'RETURN 1'"
+          --health-interval 10s --health-timeout 10s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Create .env.local (random secrets; reuses the container passwords above)
+        run: npm run setup:env
+      - name: Create schema, roles and demo data in PostgreSQL
+        run: npm run db:setup
+      - name: Create demo users
+        run: npm run db:seed-users
+      - name: Load the demo graph into Neo4j
+        run: npm run db:seed-neo4j
+      - name: Build
+        run: npm run build
+      - name: Start the app
+        run: |
+          set -a; . ./.env.local; set +a
+          nohup npm start > app.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://localhost:3000/api/system/health && break; sleep 2; done
+          curl -fsS http://localhost:3000/api/system/health | grep -q operational
+      - name: Integration tests (30 checks)
+        run: set -a; . ./.env.local; set +a; npm run test:integration
+      - name: Auth and RBAC tests (26 checks)
+        run: set -a; . ./.env.local; set +a; npm run test:auth
+      - name: Hardening tests (50 checks)
+        run: set -a; . ./.env.local; set +a; npm run test:hardening
+      - name: Install the Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Browser smoke test
+        run: set -a; . ./.env.local; set +a; npm run test:e2e
+      - name: App log (on failure)
+        if: failure()
+        run: tail -100 app.log || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/

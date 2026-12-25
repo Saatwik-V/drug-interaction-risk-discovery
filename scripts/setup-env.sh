@@ -16,10 +16,11 @@ fi
 command -v openssl >/dev/null 2>&1 || { echo "openssl is required (macOS and Ubuntu ship it)." >&2; exit 1; }
 
 hex() { openssl rand -hex 24; }          # 48 hex chars: safe inside URLs and shells
-PG_PASS="$(hex)"
+# CI starts its database containers first, so it can hand us their (throw-away) passwords.
+PG_PASS="${POSTGRES_PASSWORD:-$(hex)}"
 DOC_PASS="$(hex)"
 ADM_PASS="$(hex)"
-NEO_PASS="$(hex)"
+NEO_PASS="${NEO4J_PASSWORD:-$(hex)}"
 JWT="$(openssl rand -base64 48 | tr -d '\n')"
 SEED_ADMIN="$(hex)"
 SEED_DOCTOR="$(hex)"

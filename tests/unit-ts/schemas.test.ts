@@ -47,7 +47,7 @@ test('prescription update: dosage is required unless discontinuing', () => {
 });
 
 test('create user: lower-cases, requires 12+ character password and a closed role list', () => {
-  const ok = { username: 'Dr_Kapoor', password: 'a-long-enough-pw', fullName: 'Dr K', role: 'DOCTOR' };
+  const ok = { username: 'Dr_Kapoor', password: 'a-long-enough-pw', fullName: 'Dr K', role: 'DOCTOR' };  // secret-scan: allow (test input)
   assert.equal(createUserSchema.parse(ok).username, 'dr_kapoor');
   assert.equal(createUserSchema.safeParse({ ...ok, password: 'short' }).success, false);
   assert.equal(createUserSchema.safeParse({ ...ok, role: 'SUPERUSER' }).success, false);
