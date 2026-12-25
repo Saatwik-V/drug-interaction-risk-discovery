@@ -1,0 +1,23 @@
+>>> secret scan (scripts/check-no-secrets.sh)
+>>> lint (next lint, zero warnings)
+>>> type check (tsc --noEmit)
+>>> unit tests (TypeScript, node:test)
+>>> python tests (pipeline + invariants)
+>>> production build (next build)
+>>> integration tests (30 checks)
+>>> auth + RBAC tests (26 checks)
+>>> hardening tests (50 checks)
+>>> browser smoke test (Playwright)
+
+================ summary ================
+PASS  secret scan (scripts/check-no-secrets.sh)
+PASS  lint (next lint, zero warnings)
+PASS  type check (tsc --noEmit)
+PASS  unit tests (TypeScript, node:test)
+PASS  python tests (pipeline + invariants)
+PASS  production build (next build)
+PASS  integration tests (30 checks)
+PASS  auth + RBAC tests (26 checks)
+PASS  hardening tests (50 checks)
+PASS  browser smoke test (Playwright)
+=========================================
