@@ -33,7 +33,6 @@ Check: `node -v` (v22.x), `psql --version` (15 or higher), `openssl version`.
 ```bash
 git clone https://github.com/Saatwik-V/drug-interaction-risk-discovery.git
 cd drug-interaction-risk-discovery
-git checkout improve/resume-ready      # until the pull request is merged
 npm ci
 ```
 

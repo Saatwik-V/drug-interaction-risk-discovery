@@ -30,7 +30,7 @@ Goal: you can explain this project, defend its choices, and say honestly what yo
 4. **Demo (90 s).** Sign in as the doctor, open Robert Vance, run depth 3. Show 2 documented + 1 candidate. Click the candidate: graph highlights, the panel explains each edge and shows the caveat. Point at "Verify on disk" (the same query in Neo4j Browser).
 5. **Database depth (60 s).** Open DBMS Studio: RESTRICT vs CASCADE, the BEFORE and AFTER triggers, the stored function, the doctor role being refused an UPDATE on findings.
 6. **Engineering (45 s).** No secrets in git, env validated at start, zod everywhere, throttling, CSP; mutation sanity (planting bugs to see tests fail); CI with real databases.
-7. **Limits (20 s).** Candidates are hypotheses, demo graph is small, throttling is in memory, Next 14 advisories.
+7. **Limits (20 s).** Candidates are hypotheses, demo graph is small, throttling is in memory, nine effects with a lint exception.
 
 ## Questions and model answers
 
@@ -60,7 +60,7 @@ Goal: you can explain this project, defend its choices, and say honestly what yo
 19. **How do you prevent SQL injection?** Parameterised queries everywhere. The Studio query runner accepts only a numeric id of a built-in query. The only text built into a query is the Cypher hop range, validated as integers 1 to 3.
 20. **Where are secrets?** In `.env.local` (git-ignored, random per machine). The app refuses to start with a missing or placeholder secret. A script scans tracked files for secrets and runs in CI.
 21. **What was the worst security bug you found?** The JWT secret had a hard-coded fallback, so anyone reading the repo could forge an admin cookie. Close second: a Studio endpoint let any doctor delete patients through the admin connection.
-22. **What is still weak?** In-memory login throttling, non-revocable sessions, CSP allows inline scripts, one privileged connection for Studio DCL, Next 14 advisories. All listed in `docs/security.md`.
+22. **What is still weak?** In-memory login throttling, non-revocable sessions, CSP allows inline scripts, one privileged connection for Studio DCL, nine fetch-on-mount effects with a lint exception. All listed in `docs/security.md`.
 23. **What is in git history that should not be?** The old demo passwords. They protected only local databases; history was not rewritten. If reused elsewhere, rotate them.
 
 ### Engineering and testing

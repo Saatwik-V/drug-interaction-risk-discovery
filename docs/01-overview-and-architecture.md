@@ -37,7 +37,7 @@ flowchart LR
     UI["Next.js pages (React)<br/>landing, login, patients, alerts,<br/>DBMS Studio, admin"]
   end
   subgraph App["Next.js server (Node)"]
-    MW["middleware.ts<br/>session check, Origin check,<br/>admin gate"]
+    MW["proxy.ts<br/>session check, Origin check,<br/>admin gate"]
     API["Route handlers app/api/*<br/>zod validation, role check,<br/>safe error mapping"]
     ORCH["lib/risk-analysis/orchestrator.ts"]
   end
@@ -60,7 +60,7 @@ flowchart LR
 ```mermaid
 sequenceDiagram
   participant B as Browser
-  participant M as middleware.ts
+  participant M as proxy.ts
   participant A as POST /api/patients/:id/analyze-risk
   participant P as PostgreSQL
   participant N as Neo4j

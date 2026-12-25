@@ -13,7 +13,7 @@
  *  - Nothing is read at import time. Each getter is called when first needed,
  *    so `next build` and unit tests do not need a full environment.
  *
- * This file must stay free of Node-only imports: middleware.ts (Edge runtime)
+ * This file must stay free of Node-only imports: proxy.ts (it ran on the Edge runtime before Next 16)
  * imports it through lib/auth/jwt.ts.
  */
 

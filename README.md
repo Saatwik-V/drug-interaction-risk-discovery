@@ -74,7 +74,7 @@ In the environment that produced them the graph database was the **test-only fak
 
 ```mermaid
 flowchart LR
-  B[Browser] --> M[middleware: session, Origin, role gate]
+  B[Browser] --> M[proxy: session, Origin, role gate]
   M --> A[API route: validate, authorise]
   A --> P[(PostgreSQL 16<br/>patients, prescriptions, pairs, audit)]
   A --> N[(Neo4j 5<br/>drug graph)]
@@ -99,7 +99,7 @@ Loading the full processed dataset into the demo databases is not enabled in the
 - **Normal forms:** interaction data split into pairs, severities and mechanisms to remove multi-valued dependencies (4NF); the patient and drug tables are in BCNF
 - **Constraints that carry rules:** each pair is stored once (`drug_a_id < drug_b_id`), hop count is limited to 1 to 3, and patient rows must be marked synthetic
 - **In-database logic:** a PL/pgSQL screening function, an `AFTER INSERT` trigger that keeps summary counts correct and a `BEFORE UPDATE` trigger that stamps prescription end dates
-- **Access control:** JWT sessions in HttpOnly cookies, bcrypt passwords, route protection in Next.js middleware, and separate PostgreSQL roles for doctors and admins
+- **Access control:** JWT sessions in HttpOnly cookies, bcrypt passwords, route protection in the Next.js proxy (`proxy.ts`), and separate PostgreSQL roles for doctors and admins
 
 A viva lookup table (concept -> file -> where to click in DBMS Studio) is in [docs/dbms-concepts-map.md](docs/dbms-concepts-map.md).
 
@@ -127,8 +127,8 @@ make check      # secret scan, lint, types, unit tests, Python tests: no databas
 make verify     # plus production build, integration, auth, hardening and browser tests (databases and app running)
 ```
 
-Measured on the `improve/resume-ready` branch with PostgreSQL 16.16 and Node 22.23.5. **Neo4j was the test-only fake in these runs**
-(no Neo4j or Docker in the build sandbox); CI runs the same suites against a real `neo4j:5` container but could not be executed there.
+Measured on Next.js 16.5.3 with PostgreSQL 16.16 and Node 22.23.5. **Neo4j was the test-only fake in these local runs**
+(no Neo4j or Docker in the build sandbox); CI runs the same suites against a real `neo4j:5` container.
 
 | Command | Result |
 |---|---|
@@ -146,7 +146,7 @@ Measured on the `improve/resume-ready` branch with PostgreSQL 16.16 and Node 22.
 - Candidate pathways are hypotheses, not clinical findings. This is a database-systems prototype on synthetic patients, not a prescribing tool.
 - The demo graph is small (10 drugs). No benchmark numbers are claimed.
 - Login throttling is in memory (resets on restart); sessions cannot be revoked before they expire (8 hours).
-- `npm audit` reports advisories that are only fixed by upgrading Next.js 14 to 16 (a separate change). See [docs/security.md](docs/security.md).
+- Runs on Next.js 16 and React 19. `npm audit` reports 0 vulnerabilities; the upgrade is written up in [docs/06-nextjs-16-upgrade.md](docs/06-nextjs-16-upgrade.md). Nine fetch-on-mount effects still carry a lint exception (a tracked follow-up).
 - Docker Compose and macOS instructions were written but not run by the author of this branch; GitHub Actions has not been run yet.
 - The old demo passwords remain in git history. Do not reuse them anywhere.
 

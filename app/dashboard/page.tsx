@@ -10,7 +10,7 @@ import { errorMessage } from '@/lib/ui/error-message';
 
 // This page is always behind auth middleware and fetches per-session data
 // client-side regardless, so static prerendering was never valid for it —
-// kept as a safety net alongside the Suspense boundary below (Next 14's
+// kept as a safety net alongside the Suspense boundary below (Next's
 // static-export bailout check for useSearchParams() in a client component
 // still requires an actual Suspense boundary; `dynamic` alone doesn't
 // satisfy it).

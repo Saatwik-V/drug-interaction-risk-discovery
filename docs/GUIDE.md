@@ -49,13 +49,13 @@ The average patient over the age of 65 takes between **5 and 9 concurrent medica
 
 ```
 +---------------------------------------------------------------------------------------+
-|                               Next.js 14 Web Application                              |
+|                               Next.js 16 Web Application                              |
 |          Bespoke Vanilla CSS Design System • Patient Screening • Graph Visualizer     |
 +---------------------------------------------------------------------------------------+
                                            │
                                            ▼
 +---------------------------------------------------------------------------------------+
-|                       Next.js App Router (middleware on the Edge, route handlers on Node)                       |
+|                       Next.js App Router (proxy and route handlers on Node)                       |
 |   • Session Validation & JWT Verification (jose)                                      |
 |   • Route Protection Middleware (/admin vs /dashboard)                                |
 |   • Cross-Database Query Orchestration & Parameter Sanitization                       |
@@ -98,14 +98,14 @@ In SQL, multi-hop search needs repeated self-joins or recursive CTEs. Neo4j foll
 * Composite B-tree indexes support prescription and interaction-pair lookups ([definitions](../database/postgres/02_constraints_indexes.sql)).
 
 ### 5. Multi-Layer Defense-in-Depth RBAC
-* **Edge Layer:** Next.js `middleware.ts` verifies JWT session tokens, blocking unauthorized URL routes.
+* **Edge Layer:** Next.js `proxy.ts` (called `middleware.ts` before Next 16) verifies JWT session tokens, blocking unauthorized URL routes.
 * **Storage Layer:** Native PostgreSQL engine roles (`role_doctor` vs `role_admin`). `role_doctor` is granted least-privilege clinical access and explicitly blocked via `REVOKE ALL` from the credentials table (`user_accounts`).
 
 ---
 
 ## 📊 Tests
 
-Counts on the `improve/resume-ready` branch (details and how to run each one: [03-build-run-test.md](03-build-run-test.md)):
+Counts on `main` (details and how to run each one: [03-build-run-test.md](03-build-run-test.md)):
 
 | Suite | Count |
 |---|---|

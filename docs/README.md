@@ -16,6 +16,7 @@ Read in this order:
 | 6 | [05-interview-guide.md](05-interview-guide.md) | 60-second and 5-minute pitches, 31 questions with answers, glossary |
 | 7 | [security.md](security.md) | the threat model in plain words, what is fixed, what is not |
 | 8 | [dbms-concepts-map.md](dbms-concepts-map.md) | viva concept -> where it lives in the code and in DBMS Studio |
+| 9 | [06-nextjs-16-upgrade.md](06-nextjs-16-upgrade.md) | the Next.js 14 to 16 upgrade: what changed, how it was proved, what is open |
 | - | [GUIDE.md](GUIDE.md) | the original technical guide (corrected) |
 | - | [results/](results/) | raw outputs: test counts, mutation sanity run, `npm audit` |
 | - | [assets/](assets/) | screenshots captured from the running app |

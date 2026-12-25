@@ -10,14 +10,14 @@ export default function ArchitecturePage() {
     {
       step: 1,
       title: 'Incoming Request & Cookie Authentication',
-      sub: 'Next.js Edge Middleware',
+      sub: 'Next.js proxy (proxy.ts)',
       description: 'Reads the "drug_interaction_session" HttpOnly cookie (or a Bearer token), verifies the HS256 signature, issuer, audience and expiry with jose, then lets the request through or redirects to /login. Mutating API calls from another Origin are refused. /api/admin and /admin additionally require the ADMIN role.',
-      code: `// middleware.ts (simplified)
+      code: `// proxy.ts (simplified)
 const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
 const session = token ? await verifySessionToken(token) : null;
 if (!session) return redirectToLogin(request);
 if (isAdminArea(pathname) && session.role !== 'ADMIN') return forbidden();`,
-      file: 'middleware.ts',
+      file: 'proxy.ts',
     },
     {
       step: 2,
