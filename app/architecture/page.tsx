@@ -11,47 +11,54 @@ export default function ArchitecturePage() {
       step: 1,
       title: 'Incoming Request & Cookie Authentication',
       sub: 'Next.js Edge Middleware',
-      description: 'Extracts "drug_interaction_session" HttpOnly cookie, verifies HS256 signature using jose, decodes role (DOCTOR or ADMIN), and injects session into request context.',
-      code: `// middleware.ts
-const token = request.cookies.get('drug_interaction_session')?.value;
-const payload = await verifyToken(token); // jose jwtVerify
-if (payload.role !== 'DOCTOR' && payload.role !== 'ADMIN') {
-    return NextResponse.redirect('/login');
-}`,
+      description: 'Reads the "drug_interaction_session" HttpOnly cookie (or a Bearer token), verifies the HS256 signature, issuer, audience and expiry with jose, then lets the request through or redirects to /login. Mutating API calls from another Origin are refused. /api/admin and /admin additionally require the ADMIN role.',
+      code: `// middleware.ts (simplified)
+const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+const session = token ? await verifySessionToken(token) : null;
+if (!session) return redirectToLogin(request);
+if (isAdminArea(pathname) && session.role !== 'ADMIN') return forbidden();`,
       file: 'middleware.ts',
     },
     {
       step: 2,
       title: 'Direct Pairwise Screening in PostgreSQL',
       sub: 'Relational ACID Engine (Port 5432)',
-      description: 'Executes fn_perform_patient_direct_screening() in PostgreSQL using least-privilege connection role_doctor, joining prescriptions against ddi_pairs with canonical ordering (drug_a_id < drug_b_id).',
-      code: `SELECT * FROM fn_perform_patient_direct_screening(
-    p_patient_id => 1,
-    p_doctor_username => 'dr_sharma',
-    p_notes => 'Pre-operative polypharmacy screening'
-);`,
+      description: 'The risk analysis reads the patient\'s active prescriptions and joins them against ddi_pairs (canonical ordering drug_a_id < drug_b_id) using the least-privilege app_doctor_user connection. The stored function fn_perform_patient_direct_screening() does the same screening inside PostgreSQL and is run from DBMS Studio.',
+      code: `-- lib/postgres/patient-service.ts: getDirectInteractionsForDrugs
+SELECT dp.pair_id, da.canonical_name, db.canonical_name,
+       COALESCE(ds.severity_level, 'Unknown') AS severity_level
+FROM ddi_pairs dp
+JOIN drugs da ON da.drug_id = dp.drug_a_id
+JOIN drugs db ON db.drug_id = dp.drug_b_id
+LEFT JOIN ddi_severities ds ON ds.pair_id = dp.pair_id
+WHERE dp.drug_a_id = ANY($1::int[]) AND dp.drug_b_id = ANY($1::int[]);`,
       file: 'database/postgres/02_constraints_indexes.sql',
     },
     {
       step: 3,
       title: 'Bounded Multi-Hop Graph Traversal in Neo4j',
       sub: 'Graph Engine (Bolt Port 7687)',
-      description: 'Finds candidate bridge mechanisms across the patient\'s active drug list using Cypher shortestPath / variable-length relationship matching [:INTERACTS_WITH*2..3].',
-      code: `MATCH (d1:Drug), (d2:Drug)
-WHERE d1.canonical_name = 'warfarin' AND d2.canonical_name = 'simvastatin'
-MATCH p = shortestPath((d1)-[:INTERACTS_WITH*2..3]-(d2))
-RETURN p, nodes(p) AS path_nodes, relationships(p) AS rels;`,
-      file: 'database/neo4j/03_queries.cypher',
+      description: 'Finds candidate chains between the patient\'s drugs with a variable-length pattern [:INTERACTS_WITH*2..3]. Both end points must be active drugs, the pair is ordered (d1.drug_id < d2.drug_id) so each chain is returned once, and no drug may repeat inside a path. Written in lib/neo4j/graph-service.ts.',
+      code: `MATCH path = (d1:Drug)-[r:INTERACTS_WITH*2..3]-(d2:Drug)
+WHERE d1.drug_id IN $activeDrugIds
+  AND d2.drug_id IN $activeDrugIds
+  AND d1.drug_id < d2.drug_id
+  AND ALL(n IN nodes(path) WHERE size([m IN nodes(path) WHERE m = n]) = 1)
+RETURN d1.canonical_name, d2.canonical_name, length(path) AS hop_count, nodes(path), relationships(path);`,
+      file: 'lib/neo4j/graph-service.ts',
     },
     {
       step: 4,
       title: 'Transactional Persistence & Trigger Materialization',
       sub: 'PostgreSQL risk_assessments & Triggers',
       description: 'Inserts assessment findings rows. Trigger trg_assessment_findings_count fires AFTER INSERT, automatically incrementing parent summary counters.',
-      code: `INSERT INTO assessment_findings (assessment_id, drug_a_id, drug_b_id, hop_count, traversal_path, finding_type)
-VALUES (101, 1, 4, 2, 'warfarin -> amiodarone -> simvastatin', 'CANDIDATE_PATHWAY');
+      code: `-- lib/postgres/patient-service.ts: persistAssessmentWithFindings (one transaction)
+INSERT INTO assessment_findings (
+  assessment_id, drug_a_id, drug_b_id, hop_count, traversal_path,
+  severity_level, mechanism_category, evidence_sources, finding_type
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 -- Fires trg_assessment_findings_count -> fn_update_assessment_counts()`,
-      file: 'database/postgres/02_constraints_indexes.sql',
+      file: 'lib/postgres/patient-service.ts',
     },
   ];
 

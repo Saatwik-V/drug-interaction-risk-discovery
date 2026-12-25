@@ -72,6 +72,8 @@ export default function DbmsStudioPage() {
   const [triggerHeader, setTriggerHeader] = useState<any | null>(null);
   const [triggerResult, setTriggerResult] = useState<any | null>(null);
   const [triggerLoading, setTriggerLoading] = useState(false);
+  const [beforeResult, setBeforeResult] = useState<any | null>(null);
+  const [beforeLoading, setBeforeLoading] = useState(false);
 
   // Tab 3: Stored Procedures State
   const [procedurePatientName, setProcedurePatientName] = useState<string>('Robert Vance');
@@ -442,6 +444,22 @@ export default function DbmsStudioPage() {
       }
     } finally {
       setTriggerLoading(false);
+    }
+  };
+
+  const handleBeforeTriggerDemo = async () => {
+    setBeforeLoading(true);
+    setBeforeResult(null);
+    try {
+      const res = await fetch('/api/dbms/triggers/before-demo', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'BEFORE trigger demo failed.');
+      setBeforeResult(data);
+      addToast({ type: 'success', title: `Trigger fired: ${data.triggerFired}`, message: 'end_date was filled in by the BEFORE trigger. The transaction was rolled back.' });
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'BEFORE trigger demo failed', message: err.message });
+    } finally {
+      setBeforeLoading(false);
     }
   };
 
@@ -1062,6 +1080,7 @@ ALTER TABLE assessment_findings ADD CONSTRAINT fk_finding_assessment
       {/* MODULE 2: TRIGGERS & AUDITS */}
       {/* ====================================================================== */}
       {activeTab === 'triggers' && (
+        <>
         <div className="card">
           <span className="badge badge-major" style={{ marginBottom: 8, display: 'inline-block' }}>
             RUBRIC DEMO: AUTOMATED AUDIT TRIGGERS
@@ -1226,6 +1245,61 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
             </div>
           </div>
         </div>
+
+        <div className="card" style={{ marginTop: 20 }}>
+          <span className="badge badge-moderate" style={{ marginBottom: 8, display: 'inline-block' }}>
+            RUBRIC DEMO: BEFORE TRIGGER
+          </span>
+          <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#f8fafc' }}>
+            Row edited in flight: <code>trg_prescriptions_stamp_end_date</code>
+          </h2>
+          <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginTop: 4 }}>
+            A <code>BEFORE UPDATE</code> trigger can change the row before it is written. Discontinuing a prescription
+            without giving an <code>end_date</code> makes the trigger fill it in. The demo runs in a transaction that is
+            always rolled back, as the clinician role, so no data is kept.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20, marginTop: 16 }}>
+            <div>
+              <button className="btn btn-primary" onClick={handleBeforeTriggerDemo} disabled={beforeLoading}>
+                {beforeLoading ? 'Running...' : 'Run the BEFORE UPDATE demo'}
+              </button>
+              {beforeResult && (
+                <div className="kv-grid" style={{ marginTop: 14, fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}>
+                  <div className="kv-key">Before the UPDATE</div>
+                  <div className="kv-value">status={beforeResult.before.status}, end_date={String(beforeResult.before.end_date)}</div>
+                  <div className="kv-key">After the UPDATE</div>
+                  <div className="kv-value">status={beforeResult.after.status}, end_date={String(beforeResult.after.end_date)}</div>
+                  <div className="kv-key">SQL sent</div>
+                  <div className="kv-value">{beforeResult.sqlExecuted}</div>
+                  <div className="kv-key">Timing</div>
+                  <div className="kv-value">{beforeResult.timing}</div>
+                </div>
+              )}
+              {beforeResult && <p style={{ marginTop: 10, fontSize: '0.8rem' }}>{beforeResult.summary}</p>}
+            </div>
+            <SqlCodeViewer
+              title="BEFORE UPDATE trigger (database/postgres/02_constraints_indexes.sql)"
+              language="sql"
+              code={`CREATE OR REPLACE FUNCTION fn_prescription_stamp_end_date()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.status IN ('DISCONTINUED', 'COMPLETED') AND NEW.end_date IS NULL THEN
+        NEW.end_date := GREATEST(CURRENT_DATE, NEW.start_date);
+    ELSIF NEW.status = 'ACTIVE' THEN
+        NEW.end_date := NULL;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_prescriptions_stamp_end_date
+BEFORE UPDATE OF status ON prescriptions
+FOR EACH ROW
+EXECUTE FUNCTION fn_prescription_stamp_end_date();`}
+            />
+          </div>
+        </div>
+        </>
       )}
 
       {/* ====================================================================== */}
