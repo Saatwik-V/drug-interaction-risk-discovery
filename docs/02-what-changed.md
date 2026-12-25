@@ -39,7 +39,7 @@ grouped by npm) and 40+ ranked findings.
 
 **The problem:** the app contained fallback secrets, so a missing environment variable silently produced a working
 but insecure system: a public JWT signing key (anyone could forge an admin session), database passwords in
-`lib/postgres/client.ts`, the Neo4j password `password123`, passwords inside `05_roles_rbac.sql`, working-looking
+`lib/postgres/client.ts`, the default Neo4j password, passwords inside `05_roles_rbac.sql`, working-looking
 passwords in `.env.example` and compose defaults, and the demo login passwords printed in the README.
 
 **What I did:**
