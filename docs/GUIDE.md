@@ -184,5 +184,5 @@ This project is designed as an extensible foundation for production healthcare d
 ## ⚖️ License & Ethical Disclaimers
 
 * **Biomedical Data Sources:** DDInter ([CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)) and MecDDI (Educational/Non-Commercial Research License).
-* **Software code:** academic project; no license file is included yet.
+* **Software code:** MIT licence (see `LICENSE`). The datasets above keep their own terms.
 * **Non-Clinical Disclaimer:** This software is an academic database-systems prototype developed for DBMS Experiential Learning. It is **not** certified as a clinical diagnostic or prescribing system. All patient data is synthetic. Multi-hop graph traversals output candidate mechanism hypotheses for clinical review, not verified adverse drug events.
