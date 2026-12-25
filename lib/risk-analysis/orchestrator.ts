@@ -8,6 +8,7 @@ import {
   PrescriptionWithDrug,
   DirectInteractionResult,
 } from '../postgres/patient-service';
+import { worstSeverity, pathSeverity } from './severity';
 import {
   findCandidateMultiHopPathways,
   CandidatePathway,
@@ -24,45 +25,33 @@ export interface RiskAssessmentResponse {
     max_severity_found: string;
     max_hop_depth_searched: number;
   };
+  /**
+   * 'ok'          graph was searched
+   * 'skipped'     depth 1 requested, or fewer than 2 drugs (graph not needed)
+   * 'unavailable' Neo4j failed: "0 candidate pathways" then means "unknown", not "none"
+   */
+  graph_status: 'ok' | 'skipped' | 'unavailable';
   direct_findings: DirectInteractionResult[];
   multi_hop_candidates: CandidatePathway[];
   scientific_disclaimer: string;
 }
 
-const SEVERITY_RANK: Record<string, number> = {
-  Major: 4,
-  Moderate: 3,
-  Minor: 2,
-  Unknown: 1,
-  None: 0,
-};
+export class PatientNotFoundError extends Error {
+  constructor(patientId: number) {
+    super(`Patient with ID ${patientId} not found.`);
+    this.name = 'PatientNotFoundError';
+  }
+}
 
-function determineMaxSeverity(
-  directFindings: DirectInteractionResult[],
-  multiHopCandidates: CandidatePathway[]
+/** Highest severity across direct findings and every edge of every candidate path. */
+export function determineMaxSeverity(
+  directFindings: Pick<DirectInteractionResult, 'severity_level'>[],
+  multiHopCandidates: Pick<CandidatePathway, 'edge_severities'>[]
 ): string {
-  let highest = 'None';
-  let highestRank = 0;
-
-  for (const df of directFindings) {
-    const rank = SEVERITY_RANK[df.severity_level] || 1;
-    if (rank > highestRank) {
-      highestRank = rank;
-      highest = df.severity_level;
-    }
-  }
-
-  for (const mhc of multiHopCandidates) {
-    for (const sev of mhc.edge_severities) {
-      const rank = SEVERITY_RANK[sev] || 1;
-      if (rank > highestRank) {
-        highestRank = rank;
-        highest = sev;
-      }
-    }
-  }
-
-  return highest;
+  return worstSeverity([
+    ...directFindings.map((d) => d.severity_level),
+    ...multiHopCandidates.flatMap((c) => c.edge_severities),
+  ]);
 }
 
 export async function orchestrateRiskAssessment(
@@ -79,7 +68,7 @@ export async function orchestrateRiskAssessment(
   // 1. Validate patient existence
   const patient = await getPatientById(patientId);
   if (!patient) {
-    throw new Error(`Patient with ID ${patientId} not found.`);
+    throw new PatientNotFoundError(patientId);
   }
 
   // 2. Fetch active prescriptions
@@ -99,6 +88,7 @@ export async function orchestrateRiskAssessment(
         max_severity_found: 'None',
         max_hop_depth_searched: requestedMaxHopDepth,
       },
+      graph_status: 'skipped',
       direct_findings: [],
       multi_hop_candidates: [],
       scientific_disclaimer:
@@ -115,12 +105,16 @@ export async function orchestrateRiskAssessment(
   //   maxHopDepth = 2 -> 2-hop bridges only.
   //   maxHopDepth = 3 -> 2-hop and 3-hop bridges.
   let multiHopCandidates: CandidatePathway[] = [];
+  let graphStatus: 'ok' | 'skipped' | 'unavailable' = 'skipped';
   if (requestedMaxHopDepth >= 2) {
     try {
       multiHopCandidates = await findCandidateMultiHopPathways(drugIds, 2, requestedMaxHopDepth);
+      graphStatus = 'ok';
     } catch (neoErr) {
-      console.error('Neo4j multi-hop exploration encountered an error:', neoErr);
-      // Graceful fallback: direct findings are still valid even if Neo4j is temporarily impaired
+      // Direct findings are still valid, so we continue, but we say so loudly:
+      // the caller must not read "0 candidates" as "no multi-hop risk".
+      console.error('Neo4j multi-hop exploration failed:', (neoErr as Error).message);
+      graphStatus = 'unavailable';
     }
   }
 
@@ -148,8 +142,8 @@ export async function orchestrateRiskAssessment(
       drug_b_id: mhc.drug_b_id,
       hop_count: mhc.hop_count,
       traversal_path: mhc.nodes.join(' -> '),
-      severity_level: mhc.edge_severities[0] || 'Unknown',
-      mechanism_category: mhc.edge_mechanisms.flat().slice(0, 3).join('; '),
+      severity_level: pathSeverity(mhc.edge_severities),
+      mechanism_category: Array.from(new Set(mhc.edge_mechanisms.flat())).slice(0, 3).join('; '),
       evidence_sources: mhc.edge_sources.join('; '),
       finding_type: 'CANDIDATE_PATHWAY',
     });
@@ -178,9 +172,12 @@ export async function orchestrateRiskAssessment(
       max_severity_found: maxSeverity,
       max_hop_depth_searched: requestedMaxHopDepth,
     },
+    graph_status: graphStatus,
     direct_findings: directFindings,
     multi_hop_candidates: multiHopCandidates,
     scientific_disclaimer:
-      'Candidate pathways returned by graph traversal represent mechanistic polypharmacy hypotheses for clinical review and do not constitute proof of clinical adverse interaction.',
+      graphStatus === 'unavailable'
+        ? 'The graph database was unavailable, so multi-hop pathways could NOT be searched. Only direct, documented interactions are shown; this is not a statement that no multi-hop risk exists.'
+        : 'Candidate pathways returned by graph traversal represent mechanistic polypharmacy hypotheses for clinical review and do not constitute proof of clinical adverse interaction.',
   };
 }

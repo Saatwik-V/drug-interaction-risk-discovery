@@ -1,67 +1,75 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySessionToken, SESSION_COOKIE_NAME } from './lib/auth/jwt';
 
+/**
+ * Runs before every page and API request (Edge runtime).
+ *   1. Public routes pass straight through.
+ *   2. State-changing API calls must come from this site (Origin check, CSRF defence in depth).
+ *   3. API routes need a valid session (cookie, or Bearer token for scripts/tests); /api/admin needs ADMIN.
+ *   4. Pages need a valid session cookie; /admin needs ADMIN.
+ * Each API route ALSO checks the role itself (requireRole). This file is the
+ * first gate, not the only one.
+ */
+
+const PUBLIC_API = ['/api/auth/login', '/api/auth/logout', '/api/system/health'];
+const PUBLIC_PAGES = ['/', '/login'];
+const STATIC_FILE = /\.(?:png|jpe?g|gif|svg|ico|webp|avif|css|js|map|txt|woff2?|ttf)$/i;
+const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function json(status: number, error: string) {
+  return NextResponse.json({ success: false, error }, { status });
+}
+
+/** True when the request's Origin (if the browser sent one) matches the host being called. */
+function sameOrigin(request: NextRequest): boolean {
+  const origin = request.headers.get('origin');
+  if (!origin) return true; // non-browser clients (curl, tests) send no Origin; they cannot ride a user's cookie
+  try {
+    return new URL(origin).host === request.headers.get('host');
+  } catch {
+    return false;
+  }
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Public paths that do not require authentication
-  if (
-    pathname.startsWith('/api/auth/login') ||
-    pathname.startsWith('/api/auth/logout') ||
-    pathname.startsWith('/api/system/health') ||
-    pathname.startsWith('/login') ||
-    pathname === '/' ||
-    pathname.startsWith('/_next') ||
-    pathname.includes('.')
-  ) {
+  if (pathname.startsWith('/_next') || (!pathname.startsWith('/api/') && STATIC_FILE.test(pathname))) {
     return NextResponse.next();
   }
 
-  // Check session cookie
-  const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const session = sessionCookie ? await verifySessionToken(sessionCookie) : null;
+  const isApi = pathname.startsWith('/api/');
 
-  // 1. API Route protection
-  if (pathname.startsWith('/api/')) {
-    // If no session found and no Authorization header present, return 401 immediately
-    const authHeader = request.headers.get('authorization');
-    if (!session && (!authHeader || !authHeader.startsWith('Bearer '))) {
-      return NextResponse.json(
-        { success: false, error: 'Authentication required. Please log in.' },
-        { status: 401 }
-      );
-    }
+  if (isApi && MUTATING.has(request.method) && !sameOrigin(request)) {
+    return json(403, 'Cross-site request blocked.');
+  }
 
-    // Role-specific API protection: Admin endpoints
-    if (pathname.startsWith('/api/admin/')) {
-      const activeSession = session || (authHeader ? await verifySessionToken(authHeader.substring(7).trim()) : null);
-      if (!activeSession) {
-        return NextResponse.json(
-          { success: false, error: 'Authentication required.' },
-          { status: 401 }
-        );
-      }
-      if (activeSession.role !== 'ADMIN') {
-        return NextResponse.json(
-          { success: false, error: 'Forbidden. Administrative role required.' },
-          { status: 403 }
-        );
-      }
-    }
-
+  if (isApi ? PUBLIC_API.includes(pathname) : PUBLIC_PAGES.includes(pathname)) {
     return NextResponse.next();
   }
 
-  // 2. Application UI Route protection (for Day 3 Prompt 2 pages)
+  const cookieToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  let session = cookieToken ? await verifySessionToken(cookieToken) : null;
+
+  if (isApi) {
+    if (!session) {
+      const auth = request.headers.get('authorization');
+      if (auth?.startsWith('Bearer ')) session = await verifySessionToken(auth.slice(7).trim());
+    }
+    if (!session) return json(401, 'Authentication required. Please log in.');
+    if (pathname.startsWith('/api/admin/') && session.role !== 'ADMIN') {
+      return json(403, 'Forbidden. Administrative role required.');
+    }
+    return NextResponse.next();
+  }
+
   if (!session) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('from', pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  // Protect Admin UI pages. Carries the reason as a query param rather than
-  // a silent redirect, so the destination can explain what happened instead
-  // of the user just landing on the dashboard with no idea why.
+  // Carry the reason as a query param so the dashboard can explain the redirect.
   if (pathname.startsWith('/admin') && session.role !== 'ADMIN') {
     const dashboardUrl = new URL('/dashboard', request.url);
     dashboardUrl.searchParams.set('forbidden', 'admin');
@@ -72,13 +80,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    /*
-     * Match all request paths except:
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
-     */
-    '/((?!_next/static|_next/image|favicon.ico).*)',
-  ],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
 };

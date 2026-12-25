@@ -19,6 +19,13 @@ function severityBadgeClassForGraph(severity: string | undefined): string {
   return 'badge-unknown';
 }
 
+/** A random throw-away password for the demo user form, generated in the browser (never stored). */
+function generateDemoPassword(): string {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export default function DbmsStudioPage() {
   const { addToast } = useToast();
   const [activeTab, setActiveTab] = useState<
@@ -65,10 +72,28 @@ export default function DbmsStudioPage() {
   const [triggerHeader, setTriggerHeader] = useState<any | null>(null);
   const [triggerResult, setTriggerResult] = useState<any | null>(null);
   const [triggerLoading, setTriggerLoading] = useState(false);
+  const [beforeResult, setBeforeResult] = useState<any | null>(null);
+  const [beforeLoading, setBeforeLoading] = useState(false);
 
   // Tab 3: Stored Procedures State
   const [procedurePatientName, setProcedurePatientName] = useState<string>('Robert Vance');
-  const [procedureDoctor, setProcedureDoctor] = useState('dr_sharma');
+  // The clinician recorded in the audit row is the signed-in user (the server ignores any client value).
+  const [procedureDoctor, setProcedureDoctor] = useState('(signed-in user)');
+  const [cohort, setCohort] = useState<string[]>([]);
+  useEffect(() => {
+    fetch('/api/patients')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) setCohort((d.data as { full_name: string }[]).map((p) => p.full_name));
+      })
+      .catch(() => {});
+    fetch('/api/auth/me')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) setProcedureDoctor(d.user.username);
+      })
+      .catch(() => {});
+  }, []);
   const [procedureNotes, setProcedureNotes] = useState('Evaluation studio direct screening test');
   const [procedureResult, setProcedureResult] = useState<any | null>(null);
   const [procedureLoading, setProcedureLoading] = useState(false);
@@ -90,7 +115,7 @@ export default function DbmsStudioPage() {
   const [appProfiles, setAppProfiles] = useState<any[]>([]);
   const [newUsername, setNewUsername] = useState(generateDemoUsername);
   const [newFullName, setNewFullName] = useState('Dr. Anita Kapoor, MD');
-  const [newPassword, setNewPassword] = useState('DoctorPass#2026');
+  const [newPassword, setNewPassword] = useState(generateDemoPassword);
   const [newRole, setNewRole] = useState<'DOCTOR' | 'ADMIN'>('DOCTOR');
   const [dclResult, setDclResult] = useState<any | null>(null);
   const [dclLoading, setDclLoading] = useState(false);
@@ -190,6 +215,8 @@ export default function DbmsStudioPage() {
       loadStarNetwork(starNetworkDrug);
       loadGraphOverview();
     }
+  // Re-run only when the tab changes; the loaders are intentionally not dependencies.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
   // Load Table DDL
@@ -420,6 +447,22 @@ export default function DbmsStudioPage() {
     }
   };
 
+  const handleBeforeTriggerDemo = async () => {
+    setBeforeLoading(true);
+    setBeforeResult(null);
+    try {
+      const res = await fetch('/api/dbms/triggers/before-demo', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'BEFORE trigger demo failed.');
+      setBeforeResult(data);
+      addToast({ type: 'success', title: `Trigger fired: ${data.triggerFired}`, message: 'end_date was filled in by the BEFORE trigger. The transaction was rolled back.' });
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'BEFORE trigger demo failed', message: err.message });
+    } finally {
+      setBeforeLoading(false);
+    }
+  };
+
   const handleResetTriggerDemo = async () => {
     setTriggerLoading(true);
     setTriggerResult(null);
@@ -448,7 +491,6 @@ export default function DbmsStudioPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           patientName: procedurePatientName.trim(),
-          doctorUsername: procedureDoctor,
           notes: procedureNotes,
         }),
       });
@@ -1038,6 +1080,7 @@ ALTER TABLE assessment_findings ADD CONSTRAINT fk_finding_assessment
       {/* MODULE 2: TRIGGERS & AUDITS */}
       {/* ====================================================================== */}
       {activeTab === 'triggers' && (
+        <>
         <div className="card">
           <span className="badge badge-major" style={{ marginBottom: 8, display: 'inline-block' }}>
             RUBRIC DEMO: AUTOMATED AUDIT TRIGGERS
@@ -1202,6 +1245,61 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
             </div>
           </div>
         </div>
+
+        <div className="card" style={{ marginTop: 20 }}>
+          <span className="badge badge-moderate" style={{ marginBottom: 8, display: 'inline-block' }}>
+            RUBRIC DEMO: BEFORE TRIGGER
+          </span>
+          <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#f8fafc' }}>
+            Row edited in flight: <code>trg_prescriptions_stamp_end_date</code>
+          </h2>
+          <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginTop: 4 }}>
+            A <code>BEFORE UPDATE</code> trigger can change the row before it is written. Discontinuing a prescription
+            without giving an <code>end_date</code> makes the trigger fill it in. The demo runs in a transaction that is
+            always rolled back, as the clinician role, so no data is kept.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20, marginTop: 16 }}>
+            <div>
+              <button className="btn btn-primary" onClick={handleBeforeTriggerDemo} disabled={beforeLoading}>
+                {beforeLoading ? 'Running...' : 'Run the BEFORE UPDATE demo'}
+              </button>
+              {beforeResult && (
+                <div className="kv-grid" style={{ marginTop: 14, fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}>
+                  <div className="kv-key">Before the UPDATE</div>
+                  <div className="kv-value">status={beforeResult.before.status}, end_date={String(beforeResult.before.end_date)}</div>
+                  <div className="kv-key">After the UPDATE</div>
+                  <div className="kv-value">status={beforeResult.after.status}, end_date={String(beforeResult.after.end_date)}</div>
+                  <div className="kv-key">SQL sent</div>
+                  <div className="kv-value">{beforeResult.sqlExecuted}</div>
+                  <div className="kv-key">Timing</div>
+                  <div className="kv-value">{beforeResult.timing}</div>
+                </div>
+              )}
+              {beforeResult && <p style={{ marginTop: 10, fontSize: '0.8rem' }}>{beforeResult.summary}</p>}
+            </div>
+            <SqlCodeViewer
+              title="BEFORE UPDATE trigger (database/postgres/02_constraints_indexes.sql)"
+              language="sql"
+              code={`CREATE OR REPLACE FUNCTION fn_prescription_stamp_end_date()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.status IN ('DISCONTINUED', 'COMPLETED') AND NEW.end_date IS NULL THEN
+        NEW.end_date := GREATEST(CURRENT_DATE, NEW.start_date);
+    ELSIF NEW.status = 'ACTIVE' THEN
+        NEW.end_date := NULL;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_prescriptions_stamp_end_date
+BEFORE UPDATE OF status ON prescriptions
+FOR EACH ROW
+EXECUTE FUNCTION fn_prescription_stamp_end_date();`}
+            />
+          </div>
+        </div>
+        </>
       )}
 
       {/* ====================================================================== */}
@@ -1224,7 +1322,7 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: 4 }}>
-                    Patient Full Name (e.g. Robert Vance, Sarah Connor, James Wilson, Diana Prince):
+                    Patient Full Name (pick one from the cohort list):
                   </label>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <input
@@ -1241,10 +1339,9 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
                       value={procedurePatientName}
                       onChange={(e) => setProcedurePatientName(e.target.value)}
                     >
-                      <option value="Robert Vance">Robert Vance (Patient 1)</option>
-                      <option value="Sarah Connor">Sarah Connor (Patient 2)</option>
-                      <option value="James Wilson">James Wilson (Patient 3)</option>
-                      <option value="Diana Prince">Diana Prince (Patient 4)</option>
+                      {cohort.map((name) => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
                     </select>
                   </div>
                   <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: 4 }}>
@@ -1259,7 +1356,9 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
                     type="text"
                     className="input-field"
                     value={procedureDoctor}
-                    onChange={(e) => setProcedureDoctor(e.target.value)}
+                    readOnly
+                    aria-readonly="true"
+                    title="Taken from your signed-in session"
                   />
                 </div>
                 <div>
@@ -1498,7 +1597,7 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
             RUBRIC DEMO: DDL &amp; SCHEMA ARCHITECTURE
           </span>
           <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#f8fafc' }}>
-            Live Schema Catalog &amp; "Show Create Table" DDL Reconstructor
+            Live Schema Catalog &amp; &quot;Show Create Table&quot; DDL Reconstructor
           </h2>
           <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginTop: 4 }}>
             Satisfies evaluator request to inspect table columns and full <code>CREATE TABLE</code> DDL statements directly in the UI.
@@ -1571,7 +1670,7 @@ FOR EACH ROW EXECUTE FUNCTION fn_update_assessment_counts();`}
 
               <div>
                 <h4 style={{ fontSize: '0.9rem', fontWeight: 700, color: '#f8fafc', marginBottom: 8 }}>
-                  Reconstructed "Show Create Table" DDL
+                  Reconstructed &quot;Show Create Table&quot; DDL
                 </h4>
                 <SqlCodeViewer
                   title={`CREATE TABLE public.${selectedTable}`}

@@ -1,30 +1,44 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateUser } from '@/lib/auth/auth-service';
-import { createSessionToken, SESSION_COOKIE_NAME } from '@/lib/auth/jwt';
+import { createSessionToken } from '@/lib/auth/jwt';
+import { setSessionCookie } from '@/lib/auth/cookies';
+import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
+import { loginSchema } from '@/lib/validation/schemas';
+import { usernameThrottle, ipThrottle } from '@/lib/security/login-throttle';
 
 export const dynamic = 'force-dynamic';
 
+function clientIp(request: NextRequest): string {
+  // Only meaningful behind a reverse proxy that sets this header; see docs/security.md.
+  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { username, password } = body || {};
+    const { username, password } = await parseBody(request, loginSchema);
+    const now = Date.now();
+    const userKey = `user:${username.toLowerCase()}`;
+    const ipKey = `ip:${clientIp(request)}`;
 
-    if (!username || !password) {
-      return NextResponse.json(
-        { success: false, error: 'Username and password are required.' },
-        { status: 400 }
-      );
+    const blocked = [usernameThrottle.check(userKey, now), ipThrottle.check(ipKey, now)].find((d) => !d.allowed);
+    if (blocked) {
+      const res = errorResponse('Too many failed sign-in attempts. Try again later.', 429, {
+        retryAfterSeconds: blocked.retryAfterSeconds,
+      });
+      res.headers.set('Retry-After', String(blocked.retryAfterSeconds));
+      return res;
     }
 
     const user = await authenticateUser(username, password);
     if (!user) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid username or password.' },
-        { status: 401 }
-      );
+      usernameThrottle.recordFailure(userKey, now);
+      ipThrottle.recordFailure(ipKey, now);
+      // Same message for "no such user" and "wrong password".
+      return errorResponse('Invalid username or password.', 401);
     }
 
-    // Generate signed JWT session
+    usernameThrottle.recordSuccess(userKey);
+
     const token = await createSessionToken({
       userId: user.userId,
       username: user.username,
@@ -32,6 +46,7 @@ export async function POST(request: NextRequest) {
       fullName: user.fullName,
     });
 
+    // The token travels only in the HttpOnly cookie; it is deliberately NOT in the body.
     const response = NextResponse.json({
       success: true,
       message: 'Authentication successful.',
@@ -41,27 +56,10 @@ export async function POST(request: NextRequest) {
         fullName: user.fullName,
         role: user.role,
       },
-      // Note: Token also provided in body for programmatic API testing/cURL
-      token,
     });
-
-    // Set secure HttpOnly cookie
-    response.cookies.set({
-      name: SESSION_COOKIE_NAME,
-      value: token,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24, // 24 hours
-    });
-
+    setSessionCookie(response, token);
     return response;
-  } catch (error: any) {
-    console.error('Login error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Authentication error.' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }

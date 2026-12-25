@@ -1,4 +1,11 @@
+import neo4j from 'neo4j-driver';
 import { runCypher } from './client';
+
+/** Neo4j returns 64-bit Integer objects; convert to a JS number (safe for our small values). */
+export function toNum(val: unknown): number {
+  if (neo4j.isInt(val)) return (val as { toNumber(): number }).toNumber();
+  return Number(val);
+}
 
 export interface CandidatePathway {
   drug_a_id: number;
@@ -28,6 +35,11 @@ export async function findCandidateMultiHopPathways(
   if (activeDrugIds.length < 2) {
     return [];
   }
+  // Cypher cannot take the *a..b range as a parameter, so the bounds are written
+  // into the query text. That is only safe because we insist on small integers.
+  if (!Number.isInteger(minHops) || !Number.isInteger(maxHops) || minHops < 1 || maxHops > 3 || minHops > maxHops) {
+    throw new RangeError(`Hop bounds must be integers with 1 <= min <= max <= 3 (got ${minHops}..${maxHops}).`);
+  }
 
   // Cypher query enforcing:
   // 1. Endpoints belong to the patient's active medication list.
@@ -56,13 +68,13 @@ export async function findCandidateMultiHopPathways(
   `;
 
   interface CypherRow {
-    drug_a_id: { low: number } | number;
+    drug_a_id: unknown;
     drug_a_name: string;
-    drug_b_id: { low: number } | number;
+    drug_b_id: unknown;
     drug_b_name: string;
-    hop_count: { low: number } | number;
+    hop_count: unknown;
     nodes: string[];
-    node_ids: Array<{ low: number } | number>;
+    node_ids: unknown[];
     edge_severities: string[];
     edge_mechanisms: string[][];
     edge_sources: string[];
@@ -70,27 +82,19 @@ export async function findCandidateMultiHopPathways(
 
   const rows = await runCypher<CypherRow>(cypher, { activeDrugIds });
 
-  return rows.map((r) => {
-    const toNum = (val: { low: number } | number): number =>
-      typeof val === 'object' && val !== null ? val.low : val;
-
-    const nodeNames = r.nodes;
-    // Intermediary bridge drugs are all nodes between the first and last endpoints
-    const bridgeDrugs = nodeNames.slice(1, nodeNames.length - 1);
-
-    return {
-      drug_a_id: toNum(r.drug_a_id),
-      drug_a_name: r.drug_a_name,
-      drug_b_id: toNum(r.drug_b_id),
-      drug_b_name: r.drug_b_name,
-      hop_count: toNum(r.hop_count),
-      nodes: nodeNames,
-      node_ids: r.node_ids.map(toNum),
-      edge_severities: r.edge_severities,
-      edge_mechanisms: r.edge_mechanisms,
-      edge_sources: r.edge_sources,
-      bridge_drugs: bridgeDrugs,
-      finding_type: 'CANDIDATE_PATHWAY',
-    };
-  });
+  return rows.map((r) => ({
+    drug_a_id: toNum(r.drug_a_id),
+    drug_a_name: r.drug_a_name,
+    drug_b_id: toNum(r.drug_b_id),
+    drug_b_name: r.drug_b_name,
+    hop_count: toNum(r.hop_count),
+    nodes: r.nodes,
+    node_ids: r.node_ids.map(toNum),
+    edge_severities: r.edge_severities,
+    edge_mechanisms: r.edge_mechanisms,
+    edge_sources: r.edge_sources,
+    // Every node strictly between the two end points is a bridge drug.
+    bridge_drugs: r.nodes.slice(1, -1),
+    finding_type: 'CANDIDATE_PATHWAY' as const,
+  }));
 }

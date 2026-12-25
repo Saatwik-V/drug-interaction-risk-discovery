@@ -6,129 +6,95 @@ import {
   deleteGraphInteraction,
   getGraphOverview,
 } from '@/lib/neo4j/graph-rud-service';
-import { requireRole, handleAuthError } from '@/lib/auth/session';
+import { requireRole } from '@/lib/auth/session';
+import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
+import { graphEdgeSchema } from '@/lib/validation/schemas';
+import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
+
+const drugParam = z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9 .'()-]*$/);
 
 export async function GET(request: NextRequest) {
   try {
     await requireRole(request, ['DOCTOR', 'ADMIN']);
-
     const { searchParams } = new URL(request.url);
-    const action = searchParams.get('action');
 
-    // Bundles SHOW CONSTRAINTS, node/edge counts, degree centrality ranking,
-    // and the full curated demo graph — everything section 4 and 9D of the
-    // viva guide otherwise require opening Neo4j Browser for.
-    if (action === 'overview') {
-      const overview = await getGraphOverview();
-      return NextResponse.json({ success: true, overview });
+    // Everything an examiner would otherwise open Neo4j Browser for: constraints,
+    // node/edge counts, degree centrality, and the whole demo graph.
+    if (searchParams.get('action') === 'overview') {
+      return NextResponse.json({ success: true, overview: await getGraphOverview() });
     }
 
-    const drug = searchParams.get('drug') || 'warfarin';
+    const drug = drugParam.safeParse(searchParams.get('drug') || 'warfarin');
+    if (!drug.success) return errorResponse('Invalid drug name.', 400);
 
-    const starNetwork = await getDrugStarNetwork(drug);
-    if (!starNetwork) {
-      return NextResponse.json({
-        success: false,
-        error: `Drug "${drug}" not found in Neo4j knowledge graph.`,
-      }, { status: 404 });
-    }
-
-    return NextResponse.json({
-      success: true,
-      starNetwork,
-    });
-  } catch (error: any) {
-    return handleAuthError(error);
+    const starNetwork = await getDrugStarNetwork(drug.data);
+    if (!starNetwork) return errorResponse(`Drug "${drug.data}" not found in the knowledge graph.`, 404);
+    return NextResponse.json({ success: true, starNetwork });
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
     await requireRole(request, ['ADMIN']);
-
-    const body = await request.json();
-    const { drugA, drugB, severity, mechanism } = body || {};
-
-    if (!drugA || !drugB) {
-      return NextResponse.json(
-        { success: false, error: 'Both drugA and drugB are required to create interaction edge.' },
-        { status: 400 }
-      );
-    }
+    const { drugA, drugB, severity, mechanism } = await parseBody(request, graphEdgeSchema);
+    if (drugA.toLowerCase() === drugB.toLowerCase()) return errorResponse('A drug cannot interact with itself.', 400);
 
     const startTime = Date.now();
     await createGraphInteraction(drugA, drugB, severity, mechanism);
-    const executionMs = Date.now() - startTime;
-
-    return NextResponse.json({
-      success: true,
-      executionMs,
-      message: `Created/Merged [:INTERACTS_WITH] edge in Neo4j graph: (${drugA}) <-> (${drugB}).`,
-    }, { status: 201 });
-  } catch (error: any) {
-    return handleAuthError(error);
+    return NextResponse.json(
+      {
+        success: true,
+        executionMs: Date.now() - startTime,
+        message: `Created/Merged [:INTERACTS_WITH] edge in Neo4j graph: (${drugA}) <-> (${drugB}).`,
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }
 
 export async function PUT(request: NextRequest) {
   try {
     await requireRole(request, ['ADMIN']);
-
-    const body = await request.json();
-    const { drugA, drugB, severity, mechanism } = body || {};
-
-    if (!drugA || !drugB || !severity) {
-      return NextResponse.json(
-        { success: false, error: 'drugA, drugB, and severity are required.' },
-        { status: 400 }
-      );
-    }
+    const { drugA, drugB, severity, mechanism } = await parseBody(request, graphEdgeSchema.required({ severity: true }));
 
     const startTime = Date.now();
     const ok = await updateGraphInteraction(drugA, drugB, severity, mechanism);
-    const executionMs = Date.now() - startTime;
-
     return NextResponse.json({
       success: ok,
-      executionMs,
+      executionMs: Date.now() - startTime,
       message: ok
         ? `Updated Neo4j edge properties for (${drugA}) <-> (${drugB}).`
         : `Edge between (${drugA}) and (${drugB}) was not found in Neo4j.`,
     });
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }
 
 export async function DELETE(request: NextRequest) {
   try {
     await requireRole(request, ['ADMIN']);
-
     const { searchParams } = new URL(request.url);
-    const drugA = searchParams.get('drug_a');
-    const drugB = searchParams.get('drug_b');
-
-    if (!drugA || !drugB) {
-      return NextResponse.json(
-        { success: false, error: 'Both drug_a and drug_b are required.' },
-        { status: 400 }
-      );
-    }
+    const a = drugParam.safeParse(searchParams.get('drug_a'));
+    const b = drugParam.safeParse(searchParams.get('drug_b'));
+    if (!a.success || !b.success) return errorResponse('Both drug_a and drug_b are required.', 400);
 
     const startTime = Date.now();
-    const ok = await deleteGraphInteraction(drugA, drugB);
-    const executionMs = Date.now() - startTime;
-
+    const ok = await deleteGraphInteraction(a.data, b.data);
     return NextResponse.json({
       success: ok,
-      executionMs,
+      executionMs: Date.now() - startTime,
       message: ok
-        ? `Deleted Neo4j [:INTERACTS_WITH] edge between (${drugA}) and (${drugB}).`
+        ? `Deleted Neo4j [:INTERACTS_WITH] edge between (${a.data}) and (${b.data}).`
         : 'Interaction edge not found in Neo4j graph.',
     });
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }

@@ -55,7 +55,7 @@ The average patient over the age of 65 takes between **5 and 9 concurrent medica
                                            │
                                            ▼
 +---------------------------------------------------------------------------------------+
-|                       Next.js Server-Side App Router (Edge API)                       |
+|                       Next.js App Router (middleware on the Edge, route handlers on Node)                       |
 |   • Session Validation & JWT Verification (jose)                                      |
 |   • Route Protection Middleware (/admin vs /dashboard)                                |
 |   • Cross-Database Query Orchestration & Parameter Sanitization                       |
@@ -68,7 +68,7 @@ The average patient over the age of 65 takes between **5 and 9 concurrent medica
 | • BCNF / 4NF Normalized Schemas          | | • Index-Free Adjacency ($O(1)$ Pointers)  |
 | • Canonical Constraints (A < B)          | | • Bounded Multi-Hop Traversal (2..3 Hops)|
 | • PL/pgSQL Stored Screening Engine       | | • Declarative Cypher Pattern Matching    |
-| • Active Database Event Triggers         | | • Force-Directed Physics Graph Rendering |
+| • Active Database Event Triggers         | | • Variable-length path patterns        |
 | • DB-Level Least-Privilege RBAC          | | • Uniqueness Constraints & Schema Indexes|
 +------------------------------------------+ +------------------------------------------+
 ```
@@ -90,8 +90,9 @@ In SQL, multi-hop search needs repeated self-joins or recursive CTEs. Neo4j foll
 * **Synthetic Data Guardrail:** Enforces `CHECK (is_synthetic = TRUE)` on patient records, so that rows not marked synthetic are rejected.
 
 ### 3. Active Procedural SQL & Database Triggers
+* **BEFORE trigger (`trg_prescriptions_stamp_end_date`):** a `BEFORE UPDATE OF status` trigger on `prescriptions` that fills in `end_date` (and clears it when a prescription is re-activated) before the row is written. Added on the `improve/resume-ready` branch; live in DBMS Studio.
 * **Stored Screening Function (`fn_perform_patient_direct_screening`):** Encapsulates patient validation, prescription filtering, symmetric pair resolution, and session creation within a single atomic PL/pgSQL function.
-* **Real-Time Audit Trigger (`trg_assessment_findings_count`):** An `AFTER INSERT OR DELETE` trigger on `assessment_findings` that automatically recalculates and updates summary metrics (`direct_interaction_count`, `multi_hop_candidate_count`) on the parent `risk_assessments` table. Configured with `SECURITY DEFINER SET search_path = public, pg_temp` to prevent search-path hijacking attacks.
+* **Summary-counter trigger (`trg_assessment_findings_count`):** an `AFTER INSERT` trigger on `assessment_findings` that increments the summary metrics (`direct_interaction_count`, `multi_hop_candidate_count`) on the parent `risk_assessments` table. It does not fire on DELETE: findings are only removed by `ON DELETE CASCADE` together with their assessment. Configured with `SECURITY DEFINER SET search_path = public, pg_temp` to prevent search-path hijacking attacks.
 
 ### 4. Indexing
 * Composite B-tree indexes support prescription and interaction-pair lookups ([definitions](../database/postgres/02_constraints_indexes.sql)).
@@ -104,64 +105,34 @@ In SQL, multi-hop search needs repeated self-joins or recursive CTEs. Neo4j foll
 
 ## 📊 Tests
 
-```bash
-npm run test:integration          # PostgreSQL + Neo4j + API checks (databases must be running)
-npm run test:auth                 # authentication and role-based access checks (databases must be running)
-python3 -m unittest discover tests/unit/   # data invariant tests (requires pandas)
-```
+Counts on the `improve/resume-ready` branch (details and how to run each one: [03-build-run-test.md](03-build-run-test.md)):
+
+| Suite | Count |
+|---|---|
+| Integration (`npm run test:integration`) | 30 |
+| Auth and RBAC (`npm run test:auth`) | 26 |
+| Hardening (`npm run test:hardening`) | 50 |
+| Unit, TypeScript (`npm run test:unit`) | 69 |
+| Python (`npm run test:python`) | 15 (11 original + 4 pipeline tests) |
+| Browser (`npm run test:e2e`) | 4 tests x 2 screen sizes |
+
+The original 67 assertions are 30 + 26 + 11. One command for everything: `make check` (no databases) or `make verify` (full stack).
 
 ---
 
 ## 🚀 Quickstart & Local Execution
 
-### Prerequisites
-* [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed and running.
-* [Node.js](https://nodejs.org/) (v18 or v20 LTS).
-* [pgAdmin 4](https://www.pgadmin.org/) (Optional, for graphical SQL query inspection).
+See **[03-build-run-test.md](03-build-run-test.md)** for the step-by-step guide for macOS (Apple Silicon) and Ubuntu 24.04. In short:
 
-### 1. Clone & Install Dependencies
 ```bash
-git clone https://github.com/Saatwik-V/drug-interaction-risk-discovery.git
-cd drug-interaction-risk-discovery
-npm install
+npm ci
+npm run setup:env                                   # private .env.local with random secrets
+docker compose --env-file .env.local up -d          # or install PostgreSQL 16 and Neo4j 5 yourself
+npm run db:setup && npm run db:seed-users && npm run db:seed-neo4j
+npm run dev                                         # http://localhost:3000
 ```
 
-### 2. Configure Environment
-```bash
-cp .env.example .env
-```
-
-### 3. Launch Docker Containers (Postgres 16 + Neo4j 5)
-```bash
-docker compose up -d
-```
-* **PostgreSQL:** Running on `localhost:5432` (`db: drug_interaction_db`, `user: postgres`, `password: postgres`)
-* **Neo4j Browser:** Running on `http://localhost:7474` (`user: neo4j`, `password: password123`)
-
-### 4. Seed Relational & Graph Databases
-```bash
-# Initialize PostgreSQL schema, constraints, stored procedures, and clinical cohorts
-docker exec -i drug-interaction-postgres psql -U postgres -d drug_interaction_db < database/postgres/01_schema.sql
-docker exec -i drug-interaction-postgres psql -U postgres -d drug_interaction_db < database/postgres/02_constraints_indexes.sql
-docker exec -i drug-interaction-postgres psql -U postgres -d drug_interaction_db < database/postgres/03_seed_synthetic.sql
-docker exec -i drug-interaction-postgres psql -U postgres -d drug_interaction_db < database/postgres/05_roles_rbac.sql
-
-# Seed Neo4j graph nodes and interaction edges
-docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p password123 < database/neo4j/01_constraints.cypher
-docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p password123 < database/neo4j/02_import.cypher
-```
-
-### 5. Launch the Next.js Application
-```bash
-npm run dev
-```
-Open **`http://localhost:3000`** in your browser.
-
-#### Demo Credentials:
-| Role | Username | Password | Access Capabilities |
-|---|---|---|---|
-| **Clinician / Doctor** | `dr_sharma` | `Doctor@123` | Patient cohort search, prescription orders, real-time risk screening. |
-| **System Administrator** | `admin` | `Admin@123` | User account administration, role assignment, system audit oversight. |
+The demo logins are `admin` and `dr_sharma`; their passwords are the `SEED_*` values in your `.env.local`. They are not written anywhere in the repository.
 
 ---
 

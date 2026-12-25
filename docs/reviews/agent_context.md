@@ -114,7 +114,7 @@ The database was structured into 5 foundational, sequentially idempotent SQL fil
 
 5. **`05_roles_rbac.sql` (Database-Level Access Control):**
    - Roles: `role_doctor` (least privilege clinician) and `role_admin` (system oversight).
-   - Dedicated login users: `app_doctor_user` (`DoctorPass#2026`) and `app_admin_user` (`AdminPass#2026`).
+   - Dedicated login users: `app_doctor_user` (`<APP_DOCTOR_DB_PASSWORD>`) and `app_admin_user` (`<APP_ADMIN_DB_PASSWORD>`).
    - Hard Security Boundary: `REVOKE ALL ON TABLE user_accounts FROM role_doctor; REVOKE ALL ON TABLE user_accounts FROM PUBLIC;`. Attempting to read credentials as doctor throws PostgreSQL Error `42501 (permission_denied)`.
 
 6. **Neo4j Graph Database Setup (`database/neo4j/`):**
@@ -287,12 +287,12 @@ All previous operational caveats have been engineered directly into the software
 
 | Service | Access URL / Port | Username | Password | Role / Purpose |
 |---|---|---|---|---|
-| **Next.js Doctor Portal** | `http://localhost:3000/login` | `dr_sharma` | `Doctor@123` | Clinician Role (`role_doctor`): Prescriptions & Screening |
-| **Next.js Admin Portal** | `http://localhost:3000/login` | `admin` | `Admin@123` | Administrator Role (`role_admin`): DBMS Studio & DCL |
+| **Next.js Doctor Portal** | `http://localhost:3000/login` | `dr_sharma` | `<SEED_DOCTOR_PASSWORD>` | Clinician Role (`role_doctor`): Prescriptions & Screening |
+| **Next.js Admin Portal** | `http://localhost:3000/login` | `admin` | `<SEED_ADMIN_PASSWORD>` | Administrator Role (`role_admin`): DBMS Studio & DCL |
 | **PostgreSQL Database** | `localhost:5432` / `drug_interaction_db` | `postgres` | `postgres` | Superuser administrative access |
-| **PostgreSQL Doctor User** | `localhost:5432` / `drug_interaction_db` | `app_doctor_user` | `DoctorPass#2026` | Least-privilege engine user (`role_doctor`) |
-| **PostgreSQL Admin User** | `localhost:5432` / `drug_interaction_db` | `app_admin_user` | `AdminPass#2026` | Administrative engine user (`role_admin`) |
-| **Neo4j Browser** | `http://localhost:7474` (Bolt: `:7687`) | `neo4j` | `password123` | Native Graph Browser & Cypher Query Console |
+| **PostgreSQL Doctor User** | `localhost:5432` / `drug_interaction_db` | `app_doctor_user` | `<APP_DOCTOR_DB_PASSWORD>` | Least-privilege engine user (`role_doctor`) |
+| **PostgreSQL Admin User** | `localhost:5432` / `drug_interaction_db` | `app_admin_user` | `<APP_ADMIN_DB_PASSWORD>` | Administrative engine user (`role_admin`) |
+| **Neo4j Browser** | `http://localhost:7474` (Bolt: `:7687`) | `neo4j` | `<NEO4J_PASSWORD>` | Native Graph Browser & Cypher Query Console |
 
 ---
 

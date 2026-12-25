@@ -1,14 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { verifySessionToken, SessionPayload, SESSION_COOKIE_NAME } from './jwt';
 
-export class AuthError extends Error {
-  statusCode: number;
-  constructor(message: string, statusCode = 401) {
-    super(message);
-    this.name = 'AuthError';
-    this.statusCode = statusCode;
-  }
-}
+import { AuthError } from './errors';
+
+export { AuthError };
 
 /**
  * Extracts and verifies the session token from request cookies or Authorization header.
@@ -58,37 +53,10 @@ export async function requireRole(
 
   if (!allowedRoles.includes(session.role)) {
     throw new AuthError(
-      `Access denied. Requires role: ${allowedRoles.join(' or ')}. Your role: ${session.role}`,
+      'You do not have permission to perform this action.',
       403
     );
   }
 
   return session;
-}
-
-/**
- * Helper to build standard structured JSON error responses for AuthError.
- */
-export function handleAuthError(error: any): NextResponse {
-  if (
-    error instanceof AuthError ||
-    error?.name === 'AuthError' ||
-    typeof error?.statusCode === 'number'
-  ) {
-    const status = error.statusCode || 401;
-    return NextResponse.json(
-      {
-        success: false,
-        error: error.message || 'Authentication error.',
-      },
-      { status }
-    );
-  }
-  return NextResponse.json(
-    {
-      success: false,
-      error: error.message || 'Internal server error.',
-    },
-    { status: 500 }
-  );
 }

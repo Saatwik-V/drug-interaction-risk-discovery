@@ -1,10 +1,28 @@
 # Project Documentation Index
 
-This directory serves as the central documentation repository for the **Patient-Specific Multi-Hop Drug Interaction Risk Discovery** project.
+This directory is the documentation for the **Patient-Specific Multi-Hop Drug Interaction Risk Discovery** project (RxGraph).
+
+## 0. Start here (written for the `improve/resume-ready` pass)
+
+Read in this order:
+
+| # | Document | What you get |
+|---|---|---|
+| 1 | [00-gap-analysis.md](00-gap-analysis.md) | what was wrong or missing before any change, ranked, with evidence |
+| 2 | [01-overview-and-architecture.md](01-overview-and-architecture.md) | the project in ten minutes, with Mermaid diagrams |
+| 3 | [02-what-changed.md](02-what-changed.md) | every change: why, which files, which commit |
+| 4 | [03-build-run-test.md](03-build-run-test.md) | **step-by-step** build, run and test on macOS (Apple Silicon) and Ubuntu 24.04, with common errors |
+| 5 | [04-design-decisions.md](04-design-decisions.md) | the choices, the trade-offs, the follow-ups |
+| 6 | [05-interview-guide.md](05-interview-guide.md) | 60-second and 5-minute pitches, 31 questions with answers, glossary |
+| 7 | [security.md](security.md) | the threat model in plain words, what is fixed, what is not |
+| 8 | [dbms-concepts-map.md](dbms-concepts-map.md) | viva concept -> where it lives in the code and in DBMS Studio |
+| - | [GUIDE.md](GUIDE.md) | the original technical guide (corrected) |
+| - | [results/](results/) | raw outputs: test counts, mutation sanity run, `npm audit` |
+| - | [assets/](assets/) | screenshots captured from the running app |
 
 ---
 
-## 1. Primary Project Documents
+## 1. Course documents (primary)
 
 | Document | Relative Path | Purpose & Authority |
 |---|---|---|

@@ -88,6 +88,32 @@ FOR EACH ROW
 EXECUTE FUNCTION fn_update_assessment_counts();
 
 -- ------------------------------------------------------------------------------
+-- 3b. ADVANCED CONCEPT: BEFORE TRIGGER (EDITS THE ROW BEFORE IT IS WRITTEN)
+-- ------------------------------------------------------------------------------
+-- When a prescription's status changes to DISCONTINUED/COMPLETED and nobody supplied
+-- an end date, stamp today's date; when it goes back to ACTIVE, clear the end date.
+-- A BEFORE trigger can change NEW (the row about to be stored); an AFTER trigger
+-- (above) can only react to a row that is already stored. GREATEST(...) keeps the
+-- value valid for ck_prescription_date_range (end_date >= start_date).
+CREATE OR REPLACE FUNCTION fn_prescription_stamp_end_date()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.status IN ('DISCONTINUED', 'COMPLETED') AND NEW.end_date IS NULL THEN
+        NEW.end_date := GREATEST(CURRENT_DATE, NEW.start_date);
+    ELSIF NEW.status = 'ACTIVE' THEN
+        NEW.end_date := NULL;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_prescriptions_stamp_end_date ON prescriptions;
+CREATE TRIGGER trg_prescriptions_stamp_end_date
+BEFORE UPDATE OF status ON prescriptions
+FOR EACH ROW
+EXECUTE FUNCTION fn_prescription_stamp_end_date();
+
+-- ------------------------------------------------------------------------------
 -- 4. ADVANCED CONCEPT: STORED FUNCTION FOR DIRECT SCREENING EVALUATION
 -- ------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION fn_perform_patient_direct_screening(

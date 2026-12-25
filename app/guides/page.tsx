@@ -48,8 +48,8 @@ export default function GuidesPage() {
         </span>
         <h1 className="hero-title">Viva Demonstration Guides</h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', marginTop: 6, maxWidth: 620 }}>
-          The same rubric walkthrough you'd otherwise read from a Markdown file in an editor —
-          rendered here so it's one tab away during a live demo, not a context switch.
+          The same rubric walkthrough you&apos;d otherwise read from a Markdown file in an editor —
+          rendered here so it&apos;s one tab away during a live demo, not a context switch.
         </p>
       </div>
 

@@ -1,0 +1,29 @@
+# recorded 2026-12-25T17:43Z, node v22.23.5, psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+
+$ npm run --silent test:unit
+# tests 69
+# pass 69
+# fail 0
+(exit status: 0)
+
+$ npm run --silent test:python
+Ran 15 tests in 0.212s
+OK
+(exit status: 0)
+
+$ npm run --silent test:integration
+ALL INTEGRATION TESTS PASSED: 30/30 checks verified
+(exit status: 0)
+
+$ npm run --silent test:auth
+ALL AUTH & RBAC TESTS PASSED: 26/26 assertions verified
+(exit status: 0)
+
+$ npm run --silent test:hardening
+  [PASS] sixth failed attempt for one username is answered with HTTP 429
+ALL HARDENING TESTS PASSED: 50/50 checks verified
+(exit status: 0)
+
+$ npm run --silent test:e2e
+  8 passed (15.6s)
+(exit status: 0)

@@ -193,3 +193,15 @@ experiments/*/results/*
 *.prof
 *.cpuprofile
 *.memprofile
+
+# Keys and certificates (never commit)
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+
+# Playwright output
+test-results/
+playwright-report/
+playwright/.cache/

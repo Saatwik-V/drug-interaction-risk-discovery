@@ -24,7 +24,7 @@ All DDL schemas, constraints, indexes, synthetic seed cohorts, required queries,
 | **Container Engine** | Docker Engine - Community | `29.3.1` (build `c2be9ccfc3`) | Unix Socket | `desktop-linux` context |
 | **Orchestration** | Docker Compose | `v5.1.1` | Local | `docker-compose.yml` |
 | **PostgreSQL** | Container `drug-interaction-postgres` (`postgres:16-alpine`) | **PostgreSQL 16.15** on `aarch64-unknown-linux-musl` | `5432/tcp` | `drug_interaction_db` (`postgres:postgres`) |
-| **Neo4j** | Container `drug-interaction-neo4j` (`neo4j:5-community`) | **Neo4j Kernel 5.26.32** Community | `7474/tcp` (HTTP), `7687/tcp` (Bolt) | `neo4j` (`neo4j:password123`) |
+| **Neo4j** | Container `drug-interaction-neo4j` (`neo4j:5-community`) | **Neo4j Kernel 5.26.32** Community | `7474/tcp` (HTTP), `7687/tcp` (Bolt) | `neo4j` (`neo4j:<NEO4J_PASSWORD>`) |
 | **Node.js runtime** | Host CLI | `v24.10.0` (npm `11.6.0`) | N/A | `/opt/homebrew/bin/node` |
 | **Python runtime** | Host CLI | `3.13.5` (Pandas `3.0.5`) | N/A | `/opt/anaconda3/bin/python3` |
 
@@ -61,9 +61,9 @@ All DDL schemas, constraints, indexes, synthetic seed cohorts, required queries,
 
 | Script File | Execution Command | Result | Nodes / Relationships Created |
 |---|---|:---:|---|
-| `database/neo4j/01_constraints.cypher` | `docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p password123 < database/neo4j/01_constraints.cypher` | **PASS** | Created 2 uniqueness constraints (`Drug.drug_id`, `Drug.canonical_name`) and 3 performance indexes (`pubchem_cid`, `severity_level`, `evidence_sources`). |
-| `database/neo4j/02_import.cypher` | `docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p password123 < database/neo4j/02_import.cypher` | **PASS** | Merged 10 `:Drug` nodes and 9 `[:INTERACTS_WITH]` relationships with embedded severity levels and mechanism arrays. |
-| `database/neo4j/03_queries.cypher` | `docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p password123 < database/neo4j/03_queries.cypher` | **PASS** | Successfully executed: direct pair lookup, single-drug interaction profile, patient medication cohort screening, 2-hop candidate path traversal, intermediary bridge discovery, and full NoSQL CRUD (Create, Read, Update, Delete with degree centrality). |
+| `database/neo4j/01_constraints.cypher` | `docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p <NEO4J_PASSWORD> < database/neo4j/01_constraints.cypher` | **PASS** | Created 2 uniqueness constraints (`Drug.drug_id`, `Drug.canonical_name`) and 3 performance indexes (`pubchem_cid`, `severity_level`, `evidence_sources`). |
+| `database/neo4j/02_import.cypher` | `docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p <NEO4J_PASSWORD> < database/neo4j/02_import.cypher` | **PASS** | Merged 10 `:Drug` nodes and 9 `[:INTERACTS_WITH]` relationships with embedded severity levels and mechanism arrays. |
+| `database/neo4j/03_queries.cypher` | `docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p <NEO4J_PASSWORD> < database/neo4j/03_queries.cypher` | **PASS** | Successfully executed: direct pair lookup, single-drug interaction profile, patient medication cohort screening, 2-hop candidate path traversal, intermediary bridge discovery, and full NoSQL CRUD (Create, Read, Update, Delete with degree centrality). |
 
 ### 4.2 Multi-Hop Path Traversals (Neo4j)
 
@@ -104,9 +104,9 @@ docker exec -i drug-interaction-postgres psql -U postgres -d drug_interaction_db
 docker exec -i drug-interaction-postgres psql -U postgres -d drug_interaction_db < database/postgres/04_required_queries.sql
 
 # 4. Test Neo4j constraints, import, and queries
-docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p password123 < database/neo4j/01_constraints.cypher
-docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p password123 < database/neo4j/02_import.cypher
-docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p password123 < database/neo4j/03_queries.cypher
+docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p <NEO4J_PASSWORD> < database/neo4j/01_constraints.cypher
+docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p <NEO4J_PASSWORD> < database/neo4j/02_import.cypher
+docker exec -i drug-interaction-neo4j cypher-shell -u neo4j -p <NEO4J_PASSWORD> < database/neo4j/03_queries.cypher
 ```
 
 **Remaining Blockers:** None. Both database engines are active, healthy, and verified at runtime.

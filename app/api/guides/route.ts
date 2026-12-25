@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { readFile } from 'fs/promises';
 import path from 'path';
 import { marked } from 'marked';
-import { requireRole, handleAuthError } from '@/lib/auth/session';
+import { requireRole } from '@/lib/auth/session';
+import { toErrorResponse } from '@/lib/api/respond';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +46,6 @@ export async function GET(request: NextRequest) {
     if (error.code === 'ENOENT') {
       return NextResponse.json({ success: false, error: 'Guide file not found on disk.' }, { status: 404 });
     }
-    return handleAuthError(error);
+    return toErrorResponse(error);
   }
 }

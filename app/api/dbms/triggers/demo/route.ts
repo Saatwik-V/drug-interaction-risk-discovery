@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/postgres/client';
-import { requireRole, handleAuthError } from '@/lib/auth/session';
+import { requireRole } from '@/lib/auth/session';
+import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
+import { triggerDemoSchema } from '@/lib/validation/schemas';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,8 +69,8 @@ export async function GET(request: NextRequest) {
       assessment: res.rows[0],
       wasReset: false,
     });
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }
 
@@ -76,15 +78,7 @@ export async function POST(request: NextRequest) {
   try {
     await requireRole(request, ['DOCTOR', 'ADMIN']);
 
-    const body = await request.json();
-    const { assessmentId, findingType } = body || {};
-
-    if (!assessmentId || !findingType) {
-      return NextResponse.json(
-        { success: false, error: 'Missing assessmentId or findingType.' },
-        { status: 400 }
-      );
-    }
+    const { assessmentId, findingType } = await parseBody(request, triggerDemoSchema);
 
     // Safety net: only allow this trigger sandbox to mutate its own isolated
     // demo session, never a real clinical risk_assessments row.
@@ -96,13 +90,7 @@ export async function POST(request: NextRequest) {
     );
     const before = guardRes.rows[0];
     if (!before || before.assessment_notes !== DEMO_MARKER) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Refusing to mutate a non-sandbox assessment. Reload the Triggers tab to get a fresh demo session.',
-        },
-        { status: 400 }
-      );
+      return errorResponse('Refusing to mutate a non-sandbox assessment. Reload the Triggers tab to get a fresh demo session.', 400);
     }
 
     const startTime = Date.now();
@@ -117,7 +105,7 @@ export async function POST(request: NextRequest) {
         'Major', 'TriggerEvaluationStudio', $3
        );`,
       [assessmentId, findingType === 'DOCUMENTED_DIRECT' ? 1 : 2, findingType],
-      'ADMIN'
+      'DOCTOR'
     );
 
     const executionMs = Date.now() - startTime;
@@ -145,10 +133,10 @@ export async function POST(request: NextRequest) {
         direct: after.direct_interaction_count,
         multiHop: after.multi_hop_candidate_count,
       },
-      summary: `Trigger trg_assessment_findings_count fired on AFTER INSERT. Materialized counter updated atomically in PostgreSQL.`,
+      summary: `AFTER INSERT trigger trg_assessment_findings_count fired and updated the counter atomically inside PostgreSQL.`,
     });
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }
 
@@ -161,7 +149,7 @@ export async function DELETE(request: NextRequest) {
     await requireRole(request, ['DOCTOR', 'ADMIN']);
     const assessment = await resetDemoSession(1);
     return NextResponse.json({ success: true, assessment, wasReset: true });
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }

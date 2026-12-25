@@ -1,40 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  getPatientById,
-  getActivePrescriptions,
-  updatePatient,
-  deletePatient,
-} from '@/lib/postgres/patient-service';
-import { requireRole, handleAuthError } from '@/lib/auth/session';
+import { getPatientById, getActivePrescriptions, updatePatient, deletePatient } from '@/lib/postgres/patient-service';
+import { requireRole } from '@/lib/auth/session';
+import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
+import { updatePatientSchema, parseIdParam } from '@/lib/validation/schemas';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  try {
-    // Both Doctor and Admin are authorized to view patient records
-    await requireRole(request, ['DOCTOR', 'ADMIN']);
+type Ctx = { params: { id: string } };
 
-    const patientId = parseInt(params.id, 10);
-    if (isNaN(patientId) || patientId <= 0) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid patient ID format.' },
-        { status: 400 }
-      );
-    }
+export async function GET(request: NextRequest, { params }: Ctx) {
+  try {
+    await requireRole(request, ['DOCTOR', 'ADMIN']);
+    const patientId = parseIdParam(params.id);
+    if (patientId === null) return errorResponse('Invalid patient ID format.', 400);
 
     const patient = await getPatientById(patientId);
-    if (!patient) {
-      return NextResponse.json(
-        { success: false, error: `Patient with ID ${patientId} not found.` },
-        { status: 404 }
-      );
-    }
+    if (!patient) return errorResponse(`Patient with ID ${patientId} not found.`, 404);
 
     const activePrescriptions = await getActivePrescriptions(patientId);
-
     return NextResponse.json({
       success: true,
       data: {
@@ -43,90 +26,47 @@ export async function GET(
         active_medication_count: activePrescriptions.length,
       },
     });
-  } catch (error: any) {
-    return handleAuthError(error);
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function PUT(request: NextRequest, { params }: Ctx) {
   try {
     const session = await requireRole(request, ['DOCTOR', 'ADMIN']);
+    const patientId = parseIdParam(params.id);
+    if (patientId === null) return errorResponse('Invalid patient ID format.', 400);
 
-    const patientId = parseInt(params.id, 10);
-    if (isNaN(patientId) || patientId <= 0) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid patient ID format.' },
-        { status: 400 }
-      );
-    }
-
-    const body = await request.json();
-    const updated = await updatePatient(patientId, body, session.role);
-
-    if (!updated) {
-      return NextResponse.json(
-        { success: false, error: `Patient #${patientId} not found.` },
-        { status: 404 }
-      );
-    }
+    const input = await parseBody(request, updatePatientSchema);
+    const updated = await updatePatient(patientId, input, session.role);
+    if (!updated) return errorResponse(`Patient #${patientId} not found.`, 404);
 
     return NextResponse.json({
       success: true,
       data: updated,
       message: `Patient #${patientId} demographics updated in PostgreSQL.`,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: error.message || 'Failed to update patient record.',
-        code: error.code,
-      },
-      { status: 400 }
-    );
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(request: NextRequest, { params }: Ctx) {
   try {
-    // Patient deletion cascades across child tables - requires ADMIN role
+    // Deleting a patient cascades across child tables, so it is ADMIN-only
+    // here and in PostgreSQL (role_doctor has no DELETE grant on patients).
     await requireRole(request, ['ADMIN']);
-
-    const patientId = parseInt(params.id, 10);
-    if (isNaN(patientId) || patientId <= 0) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid patient ID format.' },
-        { status: 400 }
-      );
-    }
+    const patientId = parseIdParam(params.id);
+    if (patientId === null) return errorResponse('Invalid patient ID format.', 400);
 
     const deleted = await deletePatient(patientId);
-    if (!deleted) {
-      return NextResponse.json(
-        { success: false, error: `Patient #${patientId} not found or already deleted.` },
-        { status: 404 }
-      );
-    }
+    if (!deleted) return errorResponse(`Patient #${patientId} not found or already deleted.`, 404);
 
     return NextResponse.json({
       success: true,
       message: `Patient #${patientId} deleted with foreign key CASCADE to prescriptions and assessments.`,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: error.message || 'Failed to delete patient.',
-        code: error.code,
-        detail: error.detail,
-      },
-      { status: 400 }
-    );
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }

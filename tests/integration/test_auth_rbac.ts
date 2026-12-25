@@ -17,9 +17,12 @@
 import { authenticateUser, createUser, getAllUsers } from '../../lib/auth/auth-service';
 import { createSessionToken, verifySessionToken } from '../../lib/auth/jwt';
 import { Pool } from 'pg';
-import * as dotenv from 'dotenv';
+import '../../scripts/db/env';
+import { requireEnv } from '../../lib/config/env';
 
-dotenv.config();
+// Credentials come from the environment (.env.local or CI secrets), never from this file.
+const DOCTOR_PASSWORD = requireEnv('SEED_DOCTOR_PASSWORD');
+const ADMIN_PASSWORD = requireEnv('SEED_ADMIN_PASSWORD');
 
 let passed = 0;
 let total = 0;
@@ -46,15 +49,15 @@ async function runAuthRbacSuite() {
   console.log('>>> Test Case 1: Credential Authentication & Bcrypt Verification');
   
   // 1.1 Doctor login with valid credentials
-  const docUser = await authenticateUser('dr_sharma', 'Doctor@123');
-  assert(docUser !== null, 'dr_sharma successfully authenticated with Doctor@123');
+  const docUser = await authenticateUser('dr_sharma', DOCTOR_PASSWORD);
+  assert(docUser !== null, 'dr_sharma successfully authenticated with the seeded doctor password');
   assert(docUser?.role === 'DOCTOR', 'dr_sharma role is DOCTOR');
   assert(docUser?.fullName.includes('Sharma') === true, 'dr_sharma full name returned');
   assert((docUser as any)?.password_hash === undefined, 'Password hash is strictly excluded from user object');
 
   // 1.2 Admin login with valid credentials
-  const adminUser = await authenticateUser('admin', 'Admin@123');
-  assert(adminUser !== null, 'admin successfully authenticated with Admin@123');
+  const adminUser = await authenticateUser('admin', ADMIN_PASSWORD);
+  assert(adminUser !== null, 'admin successfully authenticated with the seeded admin password');
   assert(adminUser?.role === 'ADMIN', 'admin role is ADMIN');
 
   // 1.3 Rejection of invalid password
@@ -91,7 +94,7 @@ async function runAuthRbacSuite() {
   // 3. Application API Route Protection & RBAC Simulation
   // --------------------------------------------------------------------------
   console.log('\n>>> Test Case 3: API Route Protection via HTTP Calls (Dev Server)');
-  const baseUrl = 'http://localhost:3000';
+  const baseUrl = process.env.TEST_BASE_URL || 'http://localhost:3000';
 
   // 3.1 Unauthenticated access to /api/patients -> must return 401
   const unauthRes = await fetch(`${baseUrl}/api/patients`);
@@ -149,9 +152,7 @@ async function runAuthRbacSuite() {
   
   // 4.1 Test app_doctor_user permissions (Doctor least privilege)
   const doctorPool = new Pool({
-    connectionString:
-      process.env.DOCTOR_DATABASE_URL ||
-      'postgresql://app_doctor_user:DoctorPass%232026@localhost:5432/drug_interaction_db',
+    connectionString: requireEnv('DOCTOR_DATABASE_URL'),
   });
 
   try {
@@ -190,9 +191,7 @@ async function runAuthRbacSuite() {
 
   // 4.2 Test app_admin_user permissions (Admin administrative authority)
   const adminPool = new Pool({
-    connectionString:
-      process.env.ADMIN_DATABASE_URL ||
-      'postgresql://app_admin_user:AdminPass%232026@localhost:5432/drug_interaction_db',
+    connectionString: requireEnv('ADMIN_DATABASE_URL'),
   });
 
   try {

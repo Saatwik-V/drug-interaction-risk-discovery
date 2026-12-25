@@ -40,7 +40,6 @@ export default function NetworkCanvas() {
     let height = 0;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    const NODE_COUNT = 16;
     const nodes: Node[] = [];
     const edges: Edge[] = [];
 
@@ -58,25 +57,30 @@ export default function NetworkCanvas() {
     function seed() {
       nodes.length = 0;
       edges.length = 0;
-      for (let i = 0; i < NODE_COUNT; i++) {
-        nodes.push({
-          x: Math.random() * width,
-          y: Math.random() * height,
-          vx: (Math.random() - 0.5) * 0.12,
-          vy: (Math.random() - 0.5) * 0.12,
-          r: 2 + Math.random() * 2.2,
-        });
+      // A jittered grid, with edges only between close neighbours, so the picture
+      // reads as a calm network and never as a few long crossing lines.
+      const cols = 4;
+      const rows = 4;
+      const cw = width / cols;
+      const ch = height / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          nodes.push({
+            x: (c + 0.2 + Math.random() * 0.6) * cw,
+            y: (r + 0.2 + Math.random() * 0.6) * ch,
+            vx: (Math.random() - 0.5) * 0.12,
+            vy: (Math.random() - 0.5) * 0.12,
+            r: 2 + Math.random() * 2.2,
+          });
+        }
       }
-      // A handful of fixed edges, mixing solid (documented) and dashed
-      // (candidate) — enough to read as a network, not so many it's noisy.
-      const pairs: [number, number, boolean][] = [
-        [0, 1, false], [1, 2, true], [2, 3, false], [3, 4, true],
-        [4, 5, false], [1, 6, true], [6, 7, false], [7, 8, true],
-        [2, 9, false], [9, 10, true], [5, 11, false], [11, 12, true],
-        [8, 13, false], [13, 14, true], [10, 15, false], [0, 6, true],
-      ];
-      for (const [a, b, candidate] of pairs) {
-        if (a < NODE_COUNT && b < NODE_COUNT) edges.push({ a, b, candidate });
+      const limit = Math.max(cw, ch) * 1.25;
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          if (Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y) < limit) {
+            edges.push({ a: i, b: j, candidate: (i + j) % 3 === 0 });
+          }
+        }
       }
     }
 
