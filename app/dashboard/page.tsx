@@ -6,10 +6,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import AddPatientModal from '@/components/modals/AddPatientModal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
+import { errorMessage } from '@/lib/ui/error-message';
 
 // This page is always behind auth middleware and fetches per-session data
 // client-side regardless, so static prerendering was never valid for it —
-// kept as a safety net alongside the Suspense boundary below (Next 14's
+// kept as a safety net alongside the Suspense boundary below (Next's
 // static-export bailout check for useSearchParams() in a client component
 // still requires an actual Suspense boundary; `dynamic` alone doesn't
 // satisfy it).
@@ -73,8 +74,8 @@ export default function DoctorDashboard() {
       if (data.success) {
         setPatients(data.data || []);
       }
-    } catch (err: any) {
-      setError(err.message || 'Error fetching patients.');
+    } catch (err) {
+      setError(errorMessage(err) || 'Error fetching patients.');
     }
   };
 
@@ -102,8 +103,8 @@ export default function DoctorDashboard() {
         } else {
           throw new Error(patientsData.error || 'Unknown error occurred while fetching patients.');
         }
-      } catch (err: any) {
-        if (isMounted) setError(err.message || 'Error communicating with database services.');
+      } catch (err) {
+        if (isMounted) setError(errorMessage(err) || 'Error communicating with database services.');
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -140,11 +141,11 @@ export default function DoctorDashboard() {
           message: data.error,
         });
       }
-    } catch (err: any) {
+    } catch (err) {
       addToast({
         type: 'error',
         title: 'Error',
-        message: err.message,
+        message: errorMessage(err),
       });
     } finally {
       setDeleteLoading(false);

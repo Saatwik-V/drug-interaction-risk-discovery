@@ -16,7 +16,7 @@ solved. It is written so you can explain it in an interview without notes.
 ## Layers (the idea: if one fails, the next still holds)
 
 ```text
- browser --> middleware.ts --> route handler --> service code --> PostgreSQL GRANTs
+ browser --> proxy.ts   --> route handler --> service code --> PostgreSQL GRANTs
   cookie      session valid?    role allowed?     parameterised     the final word:
   HttpOnly    Origin matches?   input valid?      SQL only          role_doctor cannot
                                                                     UPDATE/DELETE findings
@@ -28,11 +28,11 @@ solved. It is written so you can explain it in an interview without notes.
 | Passwords | bcrypt hashes; equal timing for unknown user and wrong password; same message for both | `lib/auth/auth-service.ts` |
 | Sessions | JWT (HS256) in an **HttpOnly, SameSite=Lax** cookie (Secure in production), 8 hours, issuer + audience checked, never returned in the response body | `lib/auth/jwt.ts`, `cookies.ts` |
 | Brute force | 5 failed logins per user and 20 per IP in 15 minutes, then HTTP 429 with `Retry-After` | `lib/security/login-throttle.ts` |
-| Cross-site requests | state-changing API calls whose `Origin` header is not this site are refused | `middleware.ts` |
+| Cross-site requests | state-changing API calls whose `Origin` header is not this site are refused | `proxy.ts` |
 | Input | every body and id goes through a zod schema with length limits and enums; unknown shapes get a 400 | `lib/validation/schemas.ts` |
 | SQL injection | all SQL uses `$1, $2` parameters; the one place that builds text (Cypher hop bounds) validates integers 1 to 3 first | `lib/postgres/*`, `lib/neo4j/graph-service.ts` |
 | Studio queries | `POST /api/dbms/queries/execute` takes a numeric **id** of a built-in query, never SQL text | `app/api/dbms/queries/execute/route.ts` |
-| Roles in the app | middleware gate for `/api/admin` and `/admin`, plus `requireRole` inside each handler | `middleware.ts`, `lib/auth/session.ts` |
+| Roles in the app | proxy gate for `/api/admin` and `/admin`, plus `requireRole` inside each handler | `proxy.ts`, `lib/auth/session.ts` |
 | Roles in the database | `role_doctor` and `role_admin` with GRANT/REVOKE; this is what makes "a doctor cannot change a finding" true even if the app has a bug | `database/postgres/05_roles_rbac.sql` |
 | Errors | clients get a short generic message; details go to the server log; PostgreSQL SQLSTATE codes are mapped to safe texts | `lib/api/respond.ts` |
 | Headers | CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP, HSTS in production, no `X-Powered-By` | `next.config.js` |
@@ -55,16 +55,10 @@ Each item has a test in `tests/integration/test_hardening.ts` or `tests/unit-ts/
 
 Full output: [results/npm-audit.txt](results/npm-audit.txt), produced by `npm audit` on 2026-12-25.
 
-- Baseline (before my changes, run earlier on the original code): 2 grouped findings, `next` (critical) and `postcss` (high).
-- Now: 6 grouped findings. Two more groups appear (`glob`, `minimatch`) because I **added** ESLint (`eslint-config-next`), a development-only tool.
-  npm's advisory database was also read again on that date. **Nothing is fixable without a breaking upgrade**:
-  `npm audit fix --dry-run` changes nothing; `npm audit fix --force` would install Next 16 and eslint-config-next 16.
-- Why I did not upgrade: Next 14 to 16 also means React 19, async request APIs and a middleware change. That is a
-  framework migration and should be its own reviewed change, not hidden inside a redesign. **This is question 1 in my report to you.**
-- Do the advisories apply here? I checked the code: the app does **not** use Server Actions (no `'use server'`), does **not** use
-  `next/image` or the image optimizer, does not use rewrites, and is not hosted on Windows. Those are the conditions of most of the
-  listed advisories. That is reasoning, not a guarantee: the only real fix is the upgrade.
-- `glob` and `minimatch` are only reachable through the lint tool and never ship to users.
+- Before the upgrade (Next 14.2.35): `npm audit` reported 11 Next.js and 4 PostCSS advisories (1 critical, 1 high group in production dependencies). That output is kept as [results/npm-audit.txt](results/npm-audit.txt).
+- **After the upgrade to Next 16.5.3 (see [06-nextjs-16-upgrade.md](06-nextjs-16-upgrade.md)): 0 vulnerabilities**, in production and development dependencies. Output: [results/npm-audit-after-next16.txt](results/npm-audit-after-next16.txt).
+- CI now runs `npm audit --omit=dev --audit-level=high` and fails on any new high or critical advisory, instead of only reporting.
+- Before upgrading I had argued the advisories did not apply because the app uses no Server Actions, image optimizer or rewrites. That reasoning is no longer needed, and is not something to rely on in an interview.
 
 ## What is NOT solved (be honest about these in an interview)
 
@@ -72,7 +66,7 @@ Full output: [results/npm-audit.txt](results/npm-audit.txt), produced by `npm au
   A real deployment would keep the counters in Redis or PostgreSQL.
 - **Sessions are not revocable.** A deactivated user keeps a valid cookie until it expires (8 hours). Fix: re-check the user
   on each request, or keep a session table.
-- **CSP allows `'unsafe-inline'` scripts** because Next.js 14 injects inline bootstrap scripts. The fix is nonces, which need
+- **CSP allows `'unsafe-inline'` scripts** because Next.js injects small inline bootstrap scripts. The fix is nonces, which need
   per-request rendering. Other CSP directives (no framing, no external connections) are strict.
 - **One privileged connection.** DBMS Studio's `CREATE USER` / `GRANT` demos and catalog reads use `DATABASE_URL`, a PostgreSQL superuser.
   A tighter design is a role with only `CREATEROLE`. Anyone who can reach those Studio routes as an admin is powerful by design.

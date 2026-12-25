@@ -33,7 +33,7 @@ const STEPS = [
 ];
 
 export default async function HomePage() {
-  const sessionCookie = cookies().get(SESSION_COOKIE_NAME)?.value;
+  const sessionCookie = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   const session = sessionCookie ? await verifySessionToken(sessionCookie) : null;
   if (session) redirect('/dashboard');
 

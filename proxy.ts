@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifySessionToken, SESSION_COOKIE_NAME } from './lib/auth/jwt';
 
 /**
- * Runs before every page and API request (Edge runtime).
+ * Runs before every page and API request (Next.js 16 "proxy", Node.js runtime; it was `middleware.ts` on Next 14).
  *   1. Public routes pass straight through.
  *   2. State-changing API calls must come from this site (Origin check, CSRF defence in depth).
  *   3. API routes need a valid session (cookie, or Bearer token for scripts/tests); /api/admin needs ADMIN.
@@ -31,7 +31,7 @@ function sameOrigin(request: NextRequest): boolean {
   }
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith('/_next') || (!pathname.startsWith('/api/') && STATIC_FILE.test(pathname))) {

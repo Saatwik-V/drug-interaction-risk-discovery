@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { RefreshCw, Copy, Check } from 'lucide-react';
+import { errorMessage } from '@/lib/ui/error-message';
 
 interface VerifyOnDiskProps {
   /** The exact query to paste into pgAdmin 4 / Neo4j Browser. */
@@ -37,8 +38,8 @@ export default function VerifyOnDisk({ query, language = 'sql', expected, onReRe
     try {
       const result = await onReRead();
       setRereadResult(result);
-    } catch (err: any) {
-      setRereadResult(`Re-read failed: ${err.message || 'unknown error'}`);
+    } catch (err) {
+      setRereadResult(`Re-read failed: ${errorMessage(err) || 'unknown error'}`);
     } finally {
       setRereading(false);
     }

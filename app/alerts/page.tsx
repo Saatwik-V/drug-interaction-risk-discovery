@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
+import { errorMessage } from '@/lib/ui/error-message';
 
 interface Finding {
   finding_id: number;
@@ -56,8 +57,8 @@ export default function AlertsPage() {
         } else {
           throw new Error(data.error || 'Failed to load historical assessments.');
         }
-      } catch (err: any) {
-        if (isMounted) setError(err.message || 'Error communicating with database services.');
+      } catch (err) {
+        if (isMounted) setError(errorMessage(err) || 'Error communicating with database services.');
       } finally {
         if (isMounted) setLoading(false);
       }

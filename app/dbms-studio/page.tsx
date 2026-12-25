@@ -5,6 +5,7 @@ import SqlCodeViewer from '@/components/ui/SqlCodeViewer';
 import VerifyOnDisk from '@/components/ui/VerifyOnDisk';
 import InteractionGraphViewer from '@/components/graph/InteractionGraphViewer';
 import { useToast } from '@/components/ui/Toast';
+import { errorMessage } from '@/lib/ui/error-message';
 
 function generateDemoUsername(): string {
   const suffix = Math.floor(1000 + Math.random() * 9000);
@@ -160,6 +161,7 @@ export default function DbmsStudioPage() {
       // Self-heal: sweep any ephemeral sandbox patients left behind by a
       // previous demo session (crash, forgotten cleanup click, etc.) so the
       // Constraints Lab always opens in a pristine, reproducible state.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing fetch-on-mount/reset pattern kept as is for the Next 16 upgrade; see docs/04-design-decisions.md (follow-up: move to a data-fetching hook)
       setEphemeralPatient(null);
       setCascadeResult(null);
       fetch('/api/dbms/constraints/test-cascade')
@@ -222,6 +224,7 @@ export default function DbmsStudioPage() {
   // Load Table DDL
   useEffect(() => {
     if (activeTab === 'ddl' && selectedTable) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing fetch-on-mount/reset pattern kept as is for the Next 16 upgrade; see docs/04-design-decisions.md (follow-up: move to a data-fetching hook)
       setSchemaLoading(true);
       fetch(`/api/dbms/schema?table=${selectedTable}`)
         .then((r) => r.json())
@@ -232,7 +235,7 @@ export default function DbmsStudioPage() {
     }
   }, [activeTab, selectedTable]);
 
-  const loadGraphOverview = async () => {
+  async function loadGraphOverview() {
     setGraphOverviewLoading(true);
     try {
       const res = await fetch('/api/neo4j/graph-rud?action=overview');
@@ -241,9 +244,9 @@ export default function DbmsStudioPage() {
     } finally {
       setGraphOverviewLoading(false);
     }
-  };
+  }
 
-  const loadStarNetwork = async (drugName: string) => {
+  async function loadStarNetwork(drugName: string) {
     setStarNetworkLoading(true);
     try {
       const res = await fetch(`/api/neo4j/graph-rud?drug=${encodeURIComponent(drugName)}`);
@@ -252,7 +255,7 @@ export default function DbmsStudioPage() {
     } finally {
       setStarNetworkLoading(false);
     }
-  };
+  }
 
   const handleCreateGraphEdge = async () => {
     setGraphMutationLoading(true);
@@ -313,7 +316,7 @@ export default function DbmsStudioPage() {
     }
   };
 
-  const loadRolesData = () => {
+  function loadRolesData() {
     fetch('/api/dbms/roles')
       .then((r) => r.json())
       .then((d) => {
@@ -322,7 +325,7 @@ export default function DbmsStudioPage() {
           setAppProfiles(d.tier1ApplicationProfiles);
         }
       });
-  };
+  }
 
   // Actions
   const handleTestRestrict = async () => {
@@ -456,8 +459,8 @@ export default function DbmsStudioPage() {
       if (!res.ok || !data.success) throw new Error(data.error || 'BEFORE trigger demo failed.');
       setBeforeResult(data);
       addToast({ type: 'success', title: `Trigger fired: ${data.triggerFired}`, message: 'end_date was filled in by the BEFORE trigger. The transaction was rolled back.' });
-    } catch (err: any) {
-      addToast({ type: 'error', title: 'BEFORE trigger demo failed', message: err.message });
+    } catch (err) {
+      addToast({ type: 'error', title: 'BEFORE trigger demo failed', message: errorMessage(err) });
     } finally {
       setBeforeLoading(false);
     }

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import ForbiddenPanel from '@/components/ui/ForbiddenPanel';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { errorMessage } from '@/lib/ui/error-message';
 
 const PROTECTED_USERNAMES = ['admin', 'dr_sharma'];
 
@@ -56,14 +57,15 @@ export default function AdminConsolePage() {
       } else {
         throw new Error(data.error || 'Failed to parse user accounts response.');
       }
-    } catch (err: any) {
-      setError(err.message || 'Error communicating with administration services.');
+    } catch (err) {
+      setError(errorMessage(err) || 'Error communicating with administration services.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing fetch-on-mount/reset pattern kept as is for the Next 16 upgrade; see docs/04-design-decisions.md (follow-up: move to a data-fetching hook)
     loadUsers();
   }, []);
 

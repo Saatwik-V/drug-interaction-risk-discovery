@@ -30,7 +30,7 @@ step() {
 }
 
 step "secret scan (scripts/check-no-secrets.sh)" bash scripts/check-no-secrets.sh
-step "lint (next lint, zero warnings)"           npm run --silent lint
+step "lint (eslint, zero warnings)"                npm run --silent lint
 step "type check (tsc --noEmit)"                 npm run --silent typecheck
 step "unit tests (TypeScript, node:test)"        npm run --silent test:unit
 step "python tests (pipeline + invariants)"      npm run --silent test:python

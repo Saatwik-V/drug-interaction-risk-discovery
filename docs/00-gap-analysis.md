@@ -58,7 +58,7 @@ The commands in the "Evidence" column were run from the repo root on the origina
 | S17 | **No input validation on most routes.** Bodies are destructured and cast (`Number(patientId)`, `parseInt(body?.queryId \|\| '1')`), enums are not checked, strings have no length limits. | `app/api/prescriptions/route.ts`, `app/api/patients/route.ts`, `app/api/neo4j/graph-rud/route.ts`, ... | Fixed (zod schemas on every mutating route) |
 | S18 | **No security headers** (no CSP, no `X-Frame-Options`, no `nosniff`, no `Referrer-Policy`); there is no `next.config`. | `ls next.config*` | Fixed |
 | S19 | **No CSRF defence beyond the cookie's SameSite flag**, and no check of `Origin` on state-changing requests. | `middleware.ts` | Fixed (Origin check on mutating requests) |
-| S20 | **Vulnerable dependencies.** `next@14.2.35` (latest 14.x) is flagged by 13 advisories; the fix is a jump to Next 16 / React 19. | `/tmp/baseline/audit-before.txt` (reproduced in `docs/security.md`) | Not fixed, reasoning documented: the advisories concern features this app does not use (Server Actions, Image Optimization, rewrites, Windows hosting). A major framework upgrade in the same change as a UI rewrite is the wrong risk trade. Listed as a follow-up and as a question for you |
+| S20 | **Vulnerable dependencies.** `next@14.2.35` (latest 14.x) is flagged by 13 advisories; the fix is a jump to Next 16 / React 19. | `/tmp/baseline/audit-before.txt` (reproduced in `docs/security.md`) | **Fixed later** by the Next 16 upgrade ([06](06-nextjs-16-upgrade.md); `npm audit` now reports 0). At the time of this analysis: not fixed, reasoning documented: the advisories concern features this app does not use (Server Actions, Image Optimization, rewrites, Windows hosting). A major framework upgrade in the same change as a UI rewrite is the wrong risk trade. Listed as a follow-up and as a question for you |
 
 ### P0 - Cannot be built or verified
 
@@ -104,7 +104,7 @@ The commands in the "Evidence" column were run from the repo root on the origina
 
 ## 3. What I deliberately did not do, and why
 
-- **Upgrade Next.js 14 to 16.** See S20. The advisories do not apply to the features used here, and a framework major
+- **Upgrade Next.js 14 to 16.** *(Done afterwards, see [06-nextjs-16-upgrade.md](06-nextjs-16-upgrade.md).)* See S20. The advisories do not apply to the features used here, and a framework major
   upgrade (React 19, async `params`, middleware rename) would bury the real changes of this branch. It is the first
   item in the follow-up list in `docs/04-design-decisions.md`.
 - **Load the full 219,040-pair dataset into the demo databases.** The raw CSVs are licence-restricted (MecDDI is

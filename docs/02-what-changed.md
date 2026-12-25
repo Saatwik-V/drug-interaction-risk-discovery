@@ -88,7 +88,7 @@ Demonstrated live in DBMS Studio (see commit 11) and tested in `tests/integratio
 | generic error responses; details only in the server log | `lib/api/respond.ts` | PostgreSQL error text and ports were leaking |
 | login throttling: 5 failures / 15 min per user, 20 per IP | `lib/security/login-throttle.ts` | unlimited password guessing |
 | JWT only in the HttpOnly cookie; 8 h lifetime; issuer and audience checked | `lib/auth/jwt.ts`, `cookies.ts` | token was also returned in the JSON body |
-| Origin check on mutating requests | `middleware.ts` | defence in depth against cross-site requests |
+| Origin check on mutating requests | `proxy.ts` (was `middleware.ts` until the Next 16 upgrade) | defence in depth against cross-site requests |
 | CSP, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS in production | `next.config.js` | no security headers existed |
 | Studio demos made safe: cascade deletes only `CASCADE-TEST-%` patients; RESTRICT and CHECK demos run in rolled-back transactions | `app/api/dbms/constraints/*` | a doctor could delete real patients through the admin connection (S9) |
 | procedure author comes from the session, not the body | `app/api/dbms/procedures/execute` | audit-log spoofing (S12) |
@@ -152,6 +152,23 @@ rejected, and the validator reports FAILED when an output is corrupted. Python t
 `scripts/verify.sh`, `Makefile` (`make check`, `make verify`). I could not run GitHub Actions here; every command in the workflow was
 run locally.
 
+## 14. Next.js 16 upgrade and refactor - branch `chore/next-16-upgrade`
+
+Full write-up: [06-nextjs-16-upgrade.md](06-nextjs-16-upgrade.md).
+
+| Change | Where | Why |
+|---|---|---|
+| Next.js 14.2.35 to 16.5.3, React 18 to 19, ESLint 8 to 10 | `package.json`, `package-lock.json` | `npm audit` had a critical and a high finding that only Next 16 fixes; now 0 vulnerabilities |
+| `middleware.ts` renamed to `proxy.ts` (function `proxy`) | `proxy.ts` | Next 16 convention; same logic |
+| `cookies()` and route `params` awaited | `app/page.tsx`, `app/api/patients/[id]/*` | Next 16 removed synchronous access |
+| `next lint` replaced by `eslint . --max-warnings=0` with a flat config | `eslint.config.mjs`, `package.json`, `scripts/verify.sh` | `next lint` was removed in Next 16 |
+| React 19 hook-rule findings fixed (4) or annotated (9) | 8 files under `app/` and `components/` | stricter rules arrive with `eslint-config-next@16` |
+| Sixteen `catch (err: any)` replaced by `catch (err)` plus `errorMessage(err)` | `lib/ui/error-message.ts` and 8 callers | caught values are `unknown`; the type checker now guards them |
+| CI `npm audit` fails on high/critical advisories | `.github/workflows/ci.yml` | no advisories are left, so it can be a gate |
+| `npm audit` output after the upgrade | `docs/results/npm-audit-after-next16.txt` | evidence |
+
+Result: the same 198 checks pass (69 + 15 + 30 + 26 + 50 + 8), the mutation sanity run still catches 10 of 10 bugs, and screenshots of the old and new builds match.
+
 ---
 
 ## Resume claims: which ones I could re-check
@@ -170,7 +187,7 @@ The test count on the branch is now larger (see the table in [03](03-build-run-t
 ## A note on `AGENTS.md`
 
 The repository's `AGENTS.md` says agents must not run `git commit` or `git push` unless explicitly told to. You explicitly asked for every change to be
-committed, so this work is committed on a branch (`improve/resume-ready`) and offered as a pull request. Nothing was merged and no history was rewritten.
+committed, so this work was committed on a branch (`improve/resume-ready`) and merged through a pull request. No history was rewritten.
 `AGENTS.md` also says never to invent pharmacological data and to call multi-hop results "candidate pathways": the new UI and explanations follow that
 (the explanation text only restates stored data and always carries the hypothesis caveat).
 

@@ -37,13 +37,14 @@ A teaching tool that can delete patients is a hole. Cascade demos create and del
 ## 9. Keep PostgreSQL 16, and a psql client of at least 15
 Matches the original stack. Docker image `postgres:16-alpine`; CI uses `postgres:16`.
 
-## 10. Next.js 14, not 16 (open question for you)
-`npm audit` reports advisories that are only fixed in Next 16 (see [security.md](security.md)). I did not upgrade because it brings React 19, async
-`params`/`cookies()`, and a middleware convention change, which would make this branch much harder to review. The advisories' trigger conditions
-(Server Actions, image optimizer, rewrites, Windows hosting) are not used here. Recommended follow-up: a separate PR that upgrades and re-runs `make verify`.
+## 10. Next.js 16 (was 14; upgraded in its own change)
+The first pass left Next 14 in place so the security and redesign work stayed reviewable, and said so. The upgrade then went in as a separate branch
+(`chore/next-16-upgrade`): Next 16.5.3, React 19, ESLint 10. `npm audit` went from a critical finding to 0 vulnerabilities and all 198 checks pass unchanged.
+What changed and how it was proved is in [06-nextjs-16-upgrade.md](06-nextjs-16-upgrade.md). Open follow-up from that change: nine fetch-on-mount effects
+carry a lint exception and should move to a small data-fetching hook, one page at a time.
 
 ## 11. CSP with `'unsafe-inline'` for scripts
-Next.js 14 emits small inline scripts. Removing `'unsafe-inline'` needs nonces and forces every page to render per request. I kept the other CSP directives strict
+Next.js emits small inline scripts. Removing `'unsafe-inline'` needs nonces and forces every page to render per request. I kept the other CSP directives strict
 (no framing, same-origin connections only, no objects). Documented limitation.
 
 ## 12. Fonts from npm (`@fontsource-variable/*`)
