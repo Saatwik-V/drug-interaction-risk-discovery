@@ -64,6 +64,7 @@ export default function AdminConsolePage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing fetch-on-mount/reset pattern kept as is for the Next 16 upgrade; see docs/04-design-decisions.md (follow-up: move to a data-fetching hook)
     loadUsers();
   }, []);
 

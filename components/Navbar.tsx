@@ -37,6 +37,7 @@ export default function Navbar() {
 
   useEffect(() => {
     if (isPublic) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing fetch-on-mount/reset pattern kept as is for the Next 16 upgrade; see docs/04-design-decisions.md (follow-up: move to a data-fetching hook)
       setLoading(false);
       setUser(null);
       return;
@@ -61,6 +62,7 @@ export default function Navbar() {
     };
   }, [pathname, isPublic]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- existing fetch-on-mount/reset pattern kept as is for the Next 16 upgrade; see docs/04-design-decisions.md (follow-up: move to a data-fetching hook)
   useEffect(() => setMenuOpen(false), [pathname]);
 
   useEffect(() => {

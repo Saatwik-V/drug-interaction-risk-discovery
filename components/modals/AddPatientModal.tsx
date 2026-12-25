@@ -10,7 +10,7 @@ interface AddPatientModalProps {
 
 export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatientModalProps) {
   const [fullName, setFullName] = useState('');
-  const [mrn, setMrn] = useState(`SYN-PAT-${Math.floor(1000 + Math.random() * 9000)}`);
+  const [mrn, setMrn] = useState(() => `SYN-PAT-${Math.floor(1000 + Math.random() * 9000)}`);
   const [gender, setGender] = useState('Male');
   const [dateOfBirth, setDateOfBirth] = useState('1975-06-15');
   const [primaryCondition, setPrimaryCondition] = useState('');

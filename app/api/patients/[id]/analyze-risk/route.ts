@@ -6,10 +6,10 @@ import { analyzeRiskSchema, parseIdParam } from '@/lib/validation/schemas';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireRole(request, ['DOCTOR', 'ADMIN']);
-    const patientId = parseIdParam(params.id);
+    const patientId = parseIdParam((await params).id);
     if (patientId === null) return errorResponse('Invalid patient ID specified.', 400);
 
     const { maxHopDepth = 3, notes } = await parseBody(request, analyzeRiskSchema);

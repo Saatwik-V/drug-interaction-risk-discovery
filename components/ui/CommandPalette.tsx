@@ -61,6 +61,7 @@ export default function CommandPalette({ role }: CommandPaletteProps) {
 
   useEffect(() => {
     if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing fetch-on-mount/reset pattern kept as is for the Next 16 upgrade; see docs/04-design-decisions.md (follow-up: move to a data-fetching hook)
       setQuery('');
       setActiveIndex(0);
       // Patients are fetched lazily, only once the palette actually opens,
@@ -150,6 +151,7 @@ export default function CommandPalette({ role }: CommandPaletteProps) {
   }, [staticCommands, patientCommands, query]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing fetch-on-mount/reset pattern kept as is for the Next 16 upgrade; see docs/04-design-decisions.md (follow-up: move to a data-fetching hook)
     setActiveIndex(0);
   }, [query]);
 

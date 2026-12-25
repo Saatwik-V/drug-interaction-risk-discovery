@@ -6,12 +6,12 @@ import { updatePatientSchema, parseIdParam } from '@/lib/validation/schemas';
 
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { id: string } };
+type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(request: NextRequest, { params }: Ctx) {
   try {
     await requireRole(request, ['DOCTOR', 'ADMIN']);
-    const patientId = parseIdParam(params.id);
+    const patientId = parseIdParam((await params).id);
     if (patientId === null) return errorResponse('Invalid patient ID format.', 400);
 
     const patient = await getPatientById(patientId);
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 export async function PUT(request: NextRequest, { params }: Ctx) {
   try {
     const session = await requireRole(request, ['DOCTOR', 'ADMIN']);
-    const patientId = parseIdParam(params.id);
+    const patientId = parseIdParam((await params).id);
     if (patientId === null) return errorResponse('Invalid patient ID format.', 400);
 
     const input = await parseBody(request, updatePatientSchema);
@@ -56,7 +56,7 @@ export async function DELETE(request: NextRequest, { params }: Ctx) {
     // Deleting a patient cascades across child tables, so it is ADMIN-only
     // here and in PostgreSQL (role_doctor has no DELETE grant on patients).
     await requireRole(request, ['ADMIN']);
-    const patientId = parseIdParam(params.id);
+    const patientId = parseIdParam((await params).id);
     if (patientId === null) return errorResponse('Invalid patient ID format.', 400);
 
     const deleted = await deletePatient(patientId);

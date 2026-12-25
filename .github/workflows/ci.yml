@@ -39,8 +39,8 @@ jobs:
         run: npm run test:python
       - name: Mutation sanity (the tests must fail when the code is broken)
         run: bash scripts/mutation-sanity.sh
-      - name: npm audit (report only; the open advisories need a Next.js major upgrade, see docs/security.md)
-        run: npm audit --omit=dev || true
+      - name: npm audit (fails on any high or critical advisory in production dependencies)
+        run: npm audit --omit=dev --audit-level=high
 
   integration:
     name: Build, integration tests with real PostgreSQL and Neo4j, browser test
