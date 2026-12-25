@@ -22,7 +22,10 @@ Commits, oldest first:
 | 12 | `b487cc4` | test(python): run the real preprocessing pipeline end to end on a tiny fixture |
 | 13 | `a05bcd0` | ci: add GitHub Actions workflow and a one-command verify script |
 
-(The documentation and README commits that follow these are listed at the end of this file.)
+| 14 | `d0c592a` | fix(ui): stack the admin and alerts layouts on narrow screens and refresh screenshots |
+| 15 | `a32f269` | docs: add the numbered guides, security notes, concepts map and a rewritten README |
+
+The commit that adds this table row (and any later commit) is the last one in `git log`.
 
 ---
 
@@ -163,3 +166,10 @@ run locally.
 | Demo graph: 10 :Drug nodes, 9 :INTERACTS_WITH edges | Confirmed by `npm run db:seed-neo4j` output (against the fake) and by a unit test that parses the Cypher seed | `tests/unit-ts/demo-graph.test.ts` |
 
 The test count on the branch is now larger (see the table in [03](03-build-run-test.md)). The original "67" is still true; it is simply no longer the total.
+
+## A note on `AGENTS.md`
+
+The repository's `AGENTS.md` says agents must not run `git commit` or `git push` unless explicitly told to. You explicitly asked for every change to be
+committed, so this work is committed on a branch (`improve/resume-ready`) and offered as a pull request. Nothing was merged and no history was rewritten.
+`AGENTS.md` also says never to invent pharmacological data and to call multi-hop results "candidate pathways": the new UI and explanations follow that
+(the explanation text only restates stored data and always carries the hypothesis caveat).
