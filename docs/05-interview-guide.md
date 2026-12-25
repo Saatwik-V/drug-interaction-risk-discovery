@@ -9,7 +9,8 @@ Goal: you can explain this project, defend its choices, and say honestly what yo
 2. **The hardening and redesign pass:** driven by a written audit (`docs/00-gap-analysis.md`): security fixes, the new interface, tests, CI with real databases.
    A truthful sentence: *"I audited the project for security and engineering gaps, fixed them, and verified the result by running the test suites and breaking the code on purpose to see the tests fail."*
    Be ready to explain any file you point to.
-3. **Things not done yet:** upgrade to Next 16, session revocation. Say so when asked about limits.
+3. **The Next.js 16 upgrade (PR #7):** Next 14.2 to 16.5, React 18 to 19, `npm audit` from a critical and a high finding to 0, with the same 198 checks passing. Write-up: `06-nextjs-16-upgrade.md`.
+4. **Things not done yet:** session revocation, a shared login-throttle store, a real-Neo4j run outside CI. Say so when asked about limits.
 
 ## The 60-second pitch
 
@@ -69,7 +70,7 @@ Goal: you can explain this project, defend its choices, and say honestly what yo
 26. **Why does the hero graph show those 10 drugs?** It is the real seeded graph. A unit test parses `02_import.cypher` and fails if the picture differs from it.
 27. **What did the Python tests originally test?** Mostly helper logic written inside the tests. I kept them and added tests that run the real pipeline scripts on a small fixture.
 28. **How would you scale to 219,040 pairs?** Load with `LOAD CSV` into Neo4j (the template is in the Cypher file), keep the 3-hop bound, add `LIMIT`, and measure. The code already limits results to 50. I have not measured it, so I would record the numbers with the script that produced them.
-29. **What would you do with another week?** Upgrade Next, revocable sessions, a shared rate-limit store, a role with only CREATEROLE for Studio, a test that compares the PostgreSQL and Neo4j seeds, and a real benchmark.
+29. **What would you do with another week?** Revocable sessions, a shared rate-limit store, a role with only CREATEROLE for Studio, a test that compares the PostgreSQL and Neo4j seeds, and a real benchmark.
 
 ### Front end
 30. **Why a canvas on the landing page and SVG on the patient page?** The hero is decorative and animated (cheap on canvas). The patient graph is information that needs labels, focus and screen-reader text (better as SVG).
