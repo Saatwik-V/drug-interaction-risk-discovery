@@ -124,10 +124,4 @@ export function parseIdParam(raw: string): number | null {
   return n <= 2_147_483_647 ? n : null;
 }
 
-/** After login, only same-site relative paths are allowed as a redirect target. */
-export function safeRedirectPath(raw: string | null | undefined, fallback = '/dashboard'): string {
-  if (!raw) return fallback;
-  if (!raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return fallback;
-  if (/[\u0000-\u001f]/.test(raw)) return fallback;
-  return raw;
-}
+export { safeRedirectPath } from './safe-redirect';

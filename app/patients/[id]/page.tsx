@@ -4,9 +4,8 @@ import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import AddPrescriptionModal from '@/components/modals/AddPrescriptionModal';
-import InteractionGraphViewer from '@/components/graph/InteractionGraphViewer';
+import RiskView from '@/components/risk/RiskView';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import VerifyOnDisk from '@/components/ui/VerifyOnDisk';
 import { useToast } from '@/components/ui/Toast';
 
 interface Patient {
@@ -71,15 +70,8 @@ interface AssessmentData {
   };
   direct_findings: DirectInteraction[];
   multi_hop_candidates: CandidatePathway[];
+  graph_status?: 'ok' | 'skipped' | 'unavailable';
   scientific_disclaimer: string;
-}
-
-function severityBadgeClass(severity: string): string {
-  const s = severity?.toLowerCase();
-  if (s === 'major' || s === 'critical') return 'badge-major';
-  if (s === 'moderate') return 'badge-moderate';
-  if (s === 'minor') return 'badge-minor';
-  return 'badge-unknown';
 }
 
 export default function PatientDetailPage() {
@@ -94,6 +86,7 @@ export default function PatientDetailPage() {
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [screenError, setScreenError] = useState<string | null>(null);
   const [assessmentNotes, setAssessmentNotes] = useState('');
   const [isAddRxModalOpen, setIsAddRxModalOpen] = useState(false);
   const [pendingDiscontinue, setPendingDiscontinue] = useState<{ id: number; name: string } | null>(null);
@@ -161,7 +154,7 @@ export default function PatientDetailPage() {
   const handleRunScreening = async () => {
     if (!patientId) return;
     setAnalyzing(true);
-    setError(null);
+    setScreenError(null);
     try {
       const res = await fetch(`/api/patients/${patientId}/analyze-risk`, {
         method: 'POST',
@@ -184,7 +177,7 @@ export default function PatientDetailPage() {
         message: `Found ${data.data.summary.direct_interaction_count} direct and ${data.data.summary.multi_hop_candidate_count} multi-hop candidate paths.`,
       });
     } catch (err: any) {
-      setError(err.message || 'Error occurred during cross-database risk evaluation.');
+      setScreenError(err.message || 'Error occurred during cross-database risk evaluation.');
       addToast({
         type: 'error',
         title: 'Screening Failed',
@@ -327,63 +320,7 @@ export default function PatientDetailPage() {
   };
 
   // Build Graph Nodes & Edges from active prescriptions + multi-hop candidates
-  const graphElements = useMemo(() => {
-    const nodeMap = new Map<string, { id: string; name: string; type: any }>();
-    const links: Array<{ source: string; target: string; severity?: string; mechanism?: string }> = [];
-
-    // Prescribed drugs
-    prescriptions.forEach((rx) => {
-      nodeMap.set(rx.canonical_name.toLowerCase(), {
-        id: rx.canonical_name.toLowerCase(),
-        name: rx.canonical_name,
-        type: 'Prescribed',
-      });
-    });
-
-    // Direct findings
-    if (assessment?.direct_findings) {
-      assessment.direct_findings.forEach((df) => {
-        links.push({
-          source: df.drug_a_name.toLowerCase(),
-          target: df.drug_b_name.toLowerCase(),
-          severity: df.severity_level,
-          mechanism: df.mechanism_categories || 'Direct Pairwise Interaction',
-        });
-      });
-    }
-
-    // Multi-hop candidates
-    if (assessment?.multi_hop_candidates) {
-      assessment.multi_hop_candidates.forEach((cand) => {
-        cand.nodes.forEach((nName, idx) => {
-          const lower = nName.toLowerCase();
-          if (!nodeMap.has(lower)) {
-            const isBridge = cand.bridge_drugs.includes(nName);
-            nodeMap.set(lower, {
-              id: lower,
-              name: nName,
-              type: isBridge ? 'Bridge' : 'Target',
-            });
-          }
-          if (idx < cand.nodes.length - 1) {
-            const nextName = cand.nodes[idx + 1].toLowerCase();
-            links.push({
-              source: lower,
-              target: nextName,
-              severity: cand.edge_severities[idx] || 'Moderate',
-              mechanism: 'Candidate Traversal Bridge',
-            });
-          }
-        });
-      });
-    }
-
-    return {
-      nodes: Array.from(nodeMap.values()),
-      links,
-    };
-  }, [prescriptions, assessment]);
-
+  const prescribedNames = useMemo(() => prescriptions.map((rx) => rx.canonical_name), [prescriptions]);
   const hasPolypharmacy = prescriptions.length >= 2;
 
   if (loading) {
@@ -622,7 +559,7 @@ export default function PatientDetailPage() {
                         {rx.canonical_name}
                       </td>
                       <td style={{ color: 'var(--text-secondary)' }}>
-                        {rx.therapeutic_class || 'Anticoagulant / Antiarrhythmic'}
+                        {rx.therapeutic_class || '\u2014'}
                       </td>
                       <td>
                         {isEditing ? (
@@ -770,202 +707,23 @@ export default function PatientDetailPage() {
               className="btn btn-primary"
               style={{ padding: '12px 24px', fontWeight: 700 }}
             >
-              {analyzing ? 'Traversing Relational & Neo4j Graphs...' : '⚡ Launch Multi-Hop Risk Discovery'}
+              {analyzing ? 'Searching PostgreSQL and Neo4j...' : 'Run risk discovery'}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Interactive Force-Directed Graph Visualizer */}
-      <div className="card" style={{ marginBottom: 24 }}>
-        <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: 4 }}>
-          Embedded Interactive Neo4j Graph Visualizer
-        </h3>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-          Interactive topological view showing prescribed nodes (blue), discovered bridge nodes (amber), and target interaction candidates (red).
-        </p>
-
-        <InteractionGraphViewer
-          nodes={graphElements.nodes}
-          links={graphElements.links}
-          width={800}
-          height={340}
-        />
-      </div>
-
-      {/* Discovered Findings Cards */}
-      {assessment && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Summary KPI Banner */}
-          <div
-            className="card"
-            style={{
-              background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.9) 100%)',
-              border: '1px solid rgba(99, 102, 241, 0.3)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-              <div>
-                <span className="badge badge-doctor" style={{ marginBottom: 6, display: 'inline-block' }}>
-                  SESSION ID #{assessment.assessment_id} (PERSISTED IN POSTGRESQL)
-                </span>
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#f8fafc' }}>
-                  Cross-Database Dual Screening Summary
-                </h3>
-              </div>
-              <div style={{ display: 'flex', gap: 12 }}>
-                <div style={{ textAlign: 'center', padding: '8px 14px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.15)' }}>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#ef4444' }}>
-                    {assessment.summary.direct_interaction_count}
-                  </div>
-                  <div style={{ fontSize: '0.7rem', color: '#fca5a5' }}>Direct Pairwise (PostgreSQL)</div>
-                </div>
-                <div style={{ textAlign: 'center', padding: '8px 14px', borderRadius: 8, background: 'rgba(6, 182, 212, 0.15)' }}>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#06b6d4' }}>
-                    {assessment.summary.multi_hop_candidate_count}
-                  </div>
-                  <div style={{ fontSize: '0.7rem', color: '#67e8f9' }}>Multi-Hop Bridges (Neo4j)</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Direct Findings */}
-          <div className="card">
-            <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: '#f8fafc', marginBottom: 12 }}>
-              Direct Pairwise Documented Interactions (Relational PostgreSQL)
-            </h3>
-            {assessment.direct_findings.length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                No direct pairwise interactions documented in DDInter or MecDDI.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {assessment.direct_findings.map((df, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      padding: 14,
-                      borderRadius: 8,
-                      background: 'rgba(239, 68, 68, 0.08)',
-                      border: '1px solid rgba(239, 68, 68, 0.3)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                        <span className="badge" style={{ background: 'rgba(148, 163, 184, 0.1)', color: '#cbd5e1', fontSize: '0.68rem' }}>
-                          Documented interaction
-                        </span>
-                      </div>
-                      <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '0.95rem' }}>
-                        {df.drug_a_name} &harr; {df.drug_b_name}
-                      </div>
-                      <div style={{ fontSize: '0.78rem', color: '#cbd5e1', marginTop: 4 }}>
-                        Mechanism: {df.mechanism_categories || 'Not categorized'}
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <span className={`badge ${severityBadgeClass(df.severity_level)}`}>{df.severity_level}</span>
-                      <div style={{ fontSize: '0.7rem', fontFamily: 'monospace', color: '#94a3b8', marginTop: 4 }}>
-                        {df.evidence_sources}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Multi-Hop Findings */}
-          <div className="card">
-            <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: '#f8fafc', marginBottom: 12 }}>
-              Bounded Multi-Hop Candidate Pathways (Neo4j Graph Traversal)
-            </h3>
-
-            {/* Scientific disclaimer \u2014 verbatim from the API, shown as a
-                prominent callout, never fine print. Multi-hop results are
-                mechanistic hypotheses, not confirmed clinical interactions. */}
-            <div className="disclaimer-banner" style={{ marginBottom: 16 }}>
-              <span className="disclaimer-icon">⚠</span>
-              <span className="disclaimer-text">{assessment.scientific_disclaimer}</span>
-            </div>
-
-            {assessment.multi_hop_candidates.length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                {maxHopDepth === 1
-                  ? 'Traversal depth was set to 1 (direct findings only) \u2014 Neo4j was not queried.'
-                  : `No candidate pathways discovered within ${maxHopDepth} hops.`}
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {assessment.multi_hop_candidates.map((cand, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      padding: 14,
-                      borderRadius: 8,
-                      background: 'rgba(6, 182, 212, 0.08)',
-                      border: '1px dashed rgba(6, 182, 212, 0.4)',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-                      <div>
-                        <span className="badge badge-moderate" style={{ marginBottom: 8, display: 'inline-block' }}>
-                          Candidate pathway (hypothesis)
-                        </span>
-                        <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '0.95rem' }}>
-                          {cand.nodes.join(' \u2192 ')}
-                        </div>
-                        <div style={{ fontSize: '0.78rem', color: '#cbd5e1', marginTop: 4 }}>
-                          Bridge drug: <strong style={{ color: '#f59e0b' }}>{cand.bridge_drugs.join(', ')}</strong> &middot; {cand.hop_count} hops
-                        </div>
-                      </div>
-                      <div style={{ fontSize: '0.7rem', fontFamily: 'monospace', color: '#94a3b8', textAlign: 'right', flexShrink: 0 }}>
-                        Neo4j Cypher traversal
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-                      {cand.edge_severities.map((sev, si) => (
-                        <span key={si} className={`badge ${severityBadgeClass(sev)}`} style={{ fontSize: '0.68rem' }}>
-                          Edge {si + 1}: {sev}
-                        </span>
-                      ))}
-                      {Array.from(new Set(cand.edge_mechanisms.flat().filter(Boolean))).map((mech, mi) => (
-                        <span
-                          key={mi}
-                          className="badge"
-                          style={{ background: 'transparent', border: '1px solid rgba(6, 182, 212, 0.4)', color: '#67e8f9', fontSize: '0.68rem' }}
-                        >
-                          {mech}
-                        </span>
-                      ))}
-                      {Array.from(new Set(cand.edge_sources.filter(Boolean))).map((src, srci) => (
-                        <span
-                          key={srci}
-                          className="badge"
-                          style={{ background: 'rgba(255, 255, 255, 0.04)', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', fontSize: '0.68rem' }}
-                        >
-                          {src}
-                        </span>
-                      ))}
-                    </div>
-
-                    <VerifyOnDisk
-                      query={`MATCH path = (d1:Drug {canonical_name: "${cand.drug_a_name}"})-[r:INTERACTS_WITH*${cand.hop_count}]-(d2:Drug {canonical_name: "${cand.drug_b_name}"})\nRETURN path;`}
-                      language="cypher"
-                      expected={`A ${cand.hop_count + 1}-node path through ${cand.bridge_drugs.join(', ')} — the exact bridge this app just found.`}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+      {screenError && (
+        <div className="alert alert-error" role="alert" style={{ marginBottom: 16 }}>
+          Screening failed: {screenError}
         </div>
       )}
+
+      <RiskView
+        prescribed={prescribedNames}
+        assessment={assessment}
+        maxHopDepth={assessment?.summary.max_hop_depth_searched ?? maxHopDepth}
+      />
 
       <AddPrescriptionModal
         isOpen={isAddRxModalOpen}

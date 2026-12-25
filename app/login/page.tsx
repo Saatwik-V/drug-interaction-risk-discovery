@@ -3,7 +3,7 @@
 import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import NetworkCanvas from '@/components/ui/NetworkCanvas';
-import { safeRedirectPath } from '@/lib/validation/schemas';
+import { safeRedirectPath } from '@/lib/validation/safe-redirect';
 
 function LoginFormContent() {
   const router = useRouter();
@@ -52,177 +52,88 @@ function LoginFormContent() {
   };
 
   return (
-    <div
-      style={{
-        position: 'relative',
-        minHeight: 'calc(100vh - 150px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
-      }}
-    >
-      <NetworkCanvas />
-
-      <div className="app-container" style={{ maxWidth: 480, position: 'relative', zIndex: 1 }}>
-        <div style={{ textAlign: 'center', marginBottom: 22 }}>
-          <p
-            style={{
-              fontSize: '0.74rem',
-              fontWeight: 700,
-              letterSpacing: '0.08em',
-              color: 'var(--text-muted)',
-            }}
-          >
-            documented interaction — candidate pathway
+    <div className="login-shell">
+      <aside className="login-aside" aria-hidden="true">
+        <NetworkCanvas />
+        <div className="login-aside-copy">
+          <span className="eyebrow"><span className="eyebrow-dot" /> RxGraph</span>
+          <h2>Two databases. One question: what is hiding between these drugs?</h2>
+          <p>
+            PostgreSQL answers &ldquo;which pairs are documented?&rdquo; Neo4j answers &ldquo;which chains connect them?&rdquo;
           </p>
         </div>
+      </aside>
 
-        <div className="card" style={{ padding: '36px 32px' }}>
-          <div style={{ textAlign: 'center', marginBottom: 28 }}>
-            <div
-              className="brand-icon"
-              style={{ width: 48, height: 48, margin: '0 auto 16px', fontSize: '1.25rem' }}
-            >
-              Rx
+      <section className="login-panel">
+        <div className="login-card">
+          <h1>Sign in</h1>
+          <p className="login-sub">Use the clinician or admin account created by <code className="mono">npm run db:seed-users</code>.</p>
+
+          {error && (
+            <div className="alert alert-error" role="alert">
+              {error}
             </div>
-            <h1>Sign in to RxGraph</h1>
-            <p style={{ marginTop: 6, fontSize: '0.875rem' }}>
-              Where a relational ledger and a graph meet to find the drug interaction
-              neither one sees alone.
-            </p>
-            <div
-              style={{
-                marginTop: 10,
-                display: 'inline-flex',
-                padding: '2px 10px',
-                borderRadius: 9999,
-                background: 'rgba(124, 108, 245, 0.12)',
-                border: '1px solid rgba(124, 108, 245, 0.28)',
-                fontSize: '0.75rem',
-                color: '#a79af7',
-                fontWeight: 600,
-              }}
-            >
-              PES University • DBMS Level 3
+          )}
+
+          <form onSubmit={handleSubmit} noValidate={false}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="username">Username</label>
+              <input
+                id="username"
+                type="text"
+                className="form-input"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="dr_sharma or admin"
+                required
+                autoComplete="username"
+                autoFocus
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="password">Password</label>
+              <input
+                id="password"
+                type="password"
+                className="form-input"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Your password"
+                required
+                autoComplete="current-password"
+              />
+            </div>
+
+            <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%', marginTop: 6 }} disabled={loading}>
+              {loading ? (
+                <>
+                  <span className="spinner" style={{ width: 16, height: 16 }} />
+                  Signing in...
+                </>
+              ) : (
+                'Sign in'
+              )}
+            </button>
+          </form>
+
+          <div className="login-roles">
+            <span className="login-roles-label">Fill in a username</span>
+            <div className="login-roles-row">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickFill('dr_sharma')}>
+                <span className="badge badge-doctor" style={{ padding: '1px 6px', fontSize: '0.64rem' }}>Doctor</span> dr_sharma
+              </button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickFill('admin')}>
+                <span className="badge badge-admin" style={{ padding: '1px 6px', fontSize: '0.64rem' }}>Admin</span> admin
+              </button>
             </div>
           </div>
 
-        {error && (
-          <div className="alert alert-error" role="alert">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label" htmlFor="username">
-              Username
-            </label>
-            <input
-              id="username"
-              type="text"
-              className="form-input"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g. dr_sharma or admin"
-              required
-              autoComplete="username"
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="password">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              className="form-input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••••••"
-              required
-              autoComplete="current-password"
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="btn btn-primary"
-            style={{ width: '100%', marginTop: 8 }}
-            disabled={loading}
-          >
-            {loading ? (
-              <>
-                <div className="spinner" style={{ width: 16, height: 16 }} />
-                Authenticating...
-              </>
-            ) : (
-              'Sign In with Verified Credentials'
-            )}
-          </button>
-        </form>
-
-        <div style={{ marginTop: 28, paddingTop: 20, borderTop: '1px solid var(--border-subtle)' }}>
-          <div
-            style={{
-              fontSize: '0.75rem',
-              textTransform: 'uppercase',
-              color: 'var(--text-muted)',
-              fontWeight: 700,
-              letterSpacing: '0.05em',
-              marginBottom: 12,
-              textAlign: 'center',
-            }}
-          >
-            Quick Viva / Demonstration Roles
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => handleQuickFill('dr_sharma')}
-              style={{ fontSize: '0.78rem', justifyContent: 'flex-start', padding: '8px 10px' }}
-            >
-              <span className="badge badge-doctor" style={{ padding: '2px 6px', fontSize: '0.68rem' }}>
-                Doctor
-              </span>
-              <span>dr_sharma</span>
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => handleQuickFill('admin')}
-              style={{ fontSize: '0.78rem', justifyContent: 'flex-start', padding: '8px 10px' }}
-            >
-              <span className="badge badge-admin" style={{ padding: '2px 6px', fontSize: '0.68rem' }}>
-                Admin
-              </span>
-              <span>admin</span>
-            </button>
-          </div>
+          <p className="login-security">
+            Passwords are checked against salted bcrypt hashes. The session lives in an HttpOnly cookie, and repeated failures are throttled.
+          </p>
         </div>
-
-        <div
-          style={{
-            marginTop: 24,
-            padding: '10px 14px',
-            borderRadius: 'var(--radius-sm)',
-            background: 'rgba(255, 255, 255, 0.02)',
-            fontSize: '0.74rem',
-            color: 'var(--text-muted)',
-            textAlign: 'center',
-            lineHeight: 1.4,
-          }}
-        >
-            <strong>Security Notice</strong>: Passwords validated via server-side salted bcrypt hashes.
-            Sessions managed via cryptographic HttpOnly JWT cookies.
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

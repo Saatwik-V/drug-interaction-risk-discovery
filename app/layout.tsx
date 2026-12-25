@@ -23,8 +23,9 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <ToastProvider>
+          <a href="#main" className="skip-link">Skip to content</a>
           <Navbar />
-          <main style={{ minHeight: 'calc(100vh - 75px)', padding: '32px 0 64px' }}>
+          <main id="main" tabIndex={-1} style={{ minHeight: 'calc(100vh - 75px)', padding: '32px 0 64px', outline: 'none' }}>
             {children}
           </main>
         </ToastProvider>
