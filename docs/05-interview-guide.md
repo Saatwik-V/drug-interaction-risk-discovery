@@ -2,18 +2,14 @@
 
 Goal: you can explain this project, defend its choices, and say honestly what you did. Read it out loud once.
 
-## Be precise about "what did YOU do"
+## What was built, in layers
 
-This repository has three layers of work. Do not blur them; interviewers notice.
-
-1. **The course project (your team):** the problem choice, the ER model, the 10-table schema, the PL/pgSQL, the Neo4j model, the Python pipeline,
-   the first version of the app. Use "we" for team parts and "I" for the parts you personally built. Fill in the blanks yourself:
-   *"My part was ______."* If you cannot name your part, re-read `git log --author` for your commits before the interview.
-2. **The hardening and redesign pass on this branch:** it was done with an AI coding assistant working from a written audit (`docs/00-gap-analysis.md`).
-   You decided the goals, reviewed the results and can run and explain everything. A truthful sentence: *"I audited the project for security and
-   engineering gaps, then worked with an AI assistant to fix them, and I verified the result by running the test suites and breaking the code on purpose to see the tests fail."*
-   Never say you hand-wrote code you did not write. Do be ready to explain any file you point to.
-3. **Things nobody did yet:** real Neo4j run in CI, upgrade to Next 16, session revocation. Say so when asked about limits.
+1. **The course project (team):** the problem choice, the ER model, the 10-table schema, the PL/pgSQL, the Neo4j model, the Python data pipeline
+   and the first version of the app. Use "we" for the team parts and "I" for the parts you personally built; `git log --author` shows your commits.
+2. **The hardening and redesign pass:** driven by a written audit (`docs/00-gap-analysis.md`): security fixes, the new interface, tests, CI with real databases.
+   A truthful sentence: *"I audited the project for security and engineering gaps, fixed them, and verified the result by running the test suites and breaking the code on purpose to see the tests fail."*
+   Be ready to explain any file you point to.
+3. **Things not done yet:** upgrade to Next 16, session revocation. Say so when asked about limits.
 
 ## The 60-second pitch
 

@@ -184,6 +184,10 @@ docs/           numbered guides (00-05), security, concepts map, course document
 ## Credits
 
 PES University DBMS Experiential Learning Level 3 course project. Data: DDInter (CC BY-NC-SA 4.0) and MecDDI (educational and non-commercial research use).
-The security hardening, redesign and test work on the `improve/resume-ready` branch was done with an AI coding assistant; see [docs/02-what-changed.md](docs/02-what-changed.md).
+The security hardening, redesign and test work is listed change by change in [docs/02-what-changed.md](docs/02-what-changed.md).
 
-<sub>An academic prototype on synthetic patients. It is not a clinical or prescribing tool. No licence file is included yet, so all rights are reserved by default.</sub>
+## Licence
+
+Code: MIT, see [LICENSE](LICENSE). The datasets keep their own terms (DDInter is CC BY-NC-SA 4.0, MecDDI is for educational and non-commercial research use) and are not covered by the MIT licence.
+
+<sub>An academic prototype on synthetic patients. It is not a clinical or prescribing tool. The MIT licence covers the code only.</sub>

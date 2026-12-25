@@ -173,3 +173,7 @@ The repository's `AGENTS.md` says agents must not run `git commit` or `git push`
 committed, so this work is committed on a branch (`improve/resume-ready`) and offered as a pull request. Nothing was merged and no history was rewritten.
 `AGENTS.md` also says never to invent pharmacological data and to call multi-hop results "candidate pathways": the new UI and explanations follow that
 (the explanation text only restates stored data and always carries the hypothesis caveat).
+
+## Licence
+
+* `LICENSE` added (MIT, code only). DDInter and MecDDI keep their own terms; the raw CSVs are not in the repository.
