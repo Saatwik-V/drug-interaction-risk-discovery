@@ -1,0 +1,12 @@
+caught     : path severity uses first edge instead of worst   (lib/risk-analysis/severity.ts)
+caught     : JWT audience no longer checked   (lib/auth/jwt.ts)
+caught     : JWT issuer no longer checked   (lib/auth/jwt.ts)
+caught     : login lockout off by one   (lib/security/login-throttle.ts)
+caught     : open redirect check removed   (lib/validation/schemas.ts)
+caught     : MRN length limit loosened   (lib/validation/schemas.ts)
+caught     : placeholder secrets accepted   (lib/config/env.ts)
+caught     : weak JWT secret accepted   (lib/config/env.ts)
+caught     : raw error message leaked to client   (lib/api/respond.ts)
+caught     : hop bound check loosened   (lib/neo4j/graph-service.ts)
+caught     : hypothesis caveat dropped from explanations   (lib/risk-analysis/explain.ts)
+Result: 11 of 11 deliberate bugs were caught by the tests.
