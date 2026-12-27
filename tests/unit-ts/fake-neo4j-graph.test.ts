@@ -107,18 +107,19 @@ test('hypotheses: a shared enzyme with no documented pair is reported as a hypot
 });
 
 test('neighbourhood: one drug, one hop, then deeper, bounded and truncated honestly', async () => {
-  const one = await getNeighborhood([1], 1, 300);
-  assert.equal(one.centers[0], 'drug:1');
-  assert.equal(one.nodes.find((n) => n.id === 'drug:1')?.hop, 0);
-  assert.equal(one.nodes.find((n) => n.id === 'drug:1')?.label, 'warfarin');
+  const one = await getNeighborhood([4], 1, 300); // amiodarone
+  assert.equal(one.centers[0], 'drug:4');
+  assert.equal(one.nodes.find((n) => n.id === 'drug:4')?.hop, 0);
+  assert.equal(one.nodes.find((n) => n.id === 'drug:4')?.label, 'amiodarone');
   assert.ok(one.edges.some((e) => e.type === 'INTERACTS_WITH' && e.documented && e.severity === 'Major'));
-  assert.ok(one.edges.some((e) => e.type === 'SUBSTRATE_OF' && e.target === 'enzyme:CYP2C9'), 'warfarin is a CYP2C9 substrate');
+  assert.ok(one.edges.some((e) => e.type === 'INHIBITS' && e.target === 'enzyme:CYP2C9'), 'amiodarone inhibits CYP2C9');
   assert.ok(one.nodes.some((n) => n.kind === 'enzyme'));
   assert.equal(one.truncated, false);
 
-  const deeper = await getNeighborhood([1], 2, 300);
+  const deeper = await getNeighborhood([4], 2, 300);
   assert.ok(deeper.nodes.length > one.nodes.length);
   assert.ok(deeper.edges.length <= 300);
+  assert.equal(deeper.truncated, true, 'two hops from a drug with ~90 documented pairs exceeds 300 edges');
 
   const cut = await getNeighborhood([1], 3, 40);
   assert.equal(cut.edges.length, 40);
@@ -131,7 +132,7 @@ test('neighbourhood: one drug, one hop, then deeper, bounded and truncated hones
 test('neighbourhood of two drugs adds inferred edges that are marked documented:false', async () => {
   const ds = loadDataset();
   const id = (n: string) => ds.drugs.find((d) => d.name === n)!.id;
-  const r = await getNeighborhood([id('amiodarone'), id('apixaban')], 1, 300, { includeHypotheses: true });
+  const r = await getNeighborhood([id('amiodarone'), id('digoxin')], 1, 300, { includeHypotheses: true });
   const inferred = r.edges.filter((e) => !e.documented);
   assert.ok(inferred.length >= 1);
   for (const e of inferred) {
