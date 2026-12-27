@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllPatients, createPatient, deletePatientByName } from '@/lib/postgres/patient-service';
+import { getAllPatients, createPatient, deletePatientByName, PatientCapacityError } from '@/lib/postgres/patient-service';
+import { demoSettings, demoLimitError } from '@/lib/demo/demo-mode';
 import { requireRole } from '@/lib/auth/session';
 import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
 import { createPatientSchema } from '@/lib/validation/schemas';
@@ -23,7 +24,15 @@ export async function POST(request: NextRequest) {
 
     // Writes through the pool that matches the caller's session role
     // (app_doctor_user / app_admin_user) so PostgreSQL's own privileges apply too.
-    const patient = await createPatient(input, session.role);
+    // Public demo: a cap on the total number of patients, checked inside the INSERT itself.
+    const demo = demoSettings();
+    let patient;
+    try {
+      patient = await createPatient(input, session.role, demo?.maxPatients);
+    } catch (err) {
+      if (err instanceof PatientCapacityError && demo) throw demoLimitError('patients', demo);
+      throw err;
+    }
 
     return NextResponse.json(
       { success: true, data: patient, message: 'Synthetic patient record created in PostgreSQL.' },

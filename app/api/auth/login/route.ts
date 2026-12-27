@@ -5,6 +5,7 @@ import { setSessionCookie } from '@/lib/auth/cookies';
 import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
 import { loginSchema } from '@/lib/validation/schemas';
 import { usernameThrottle, ipThrottle } from '@/lib/security/login-throttle';
+import { isPublicDemoAccount } from '@/lib/demo/demo-mode';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,12 @@ export async function POST(request: NextRequest) {
     const userKey = `user:${username.toLowerCase()}`;
     const ipKey = `ip:${clientIp(request)}`;
 
-    const blocked = [usernameThrottle.check(userKey, now), ipThrottle.check(ipKey, now)].find((d) => !d.allowed);
+    // The public demo account's password is printed on the login page, so a per-username lockout
+    // would only let a stranger lock every visitor out. Its logins are still throttled per IP.
+    const publicDemo = isPublicDemoAccount(username);
+    const checks = [ipThrottle.check(ipKey, now)];
+    if (!publicDemo) checks.unshift(usernameThrottle.check(userKey, now));
+    const blocked = checks.find((d) => !d.allowed);
     if (blocked) {
       const res = errorResponse('Too many failed sign-in attempts. Try again later.', 429, {
         retryAfterSeconds: blocked.retryAfterSeconds,
@@ -31,7 +37,7 @@ export async function POST(request: NextRequest) {
 
     const user = await authenticateUser(username, password);
     if (!user) {
-      usernameThrottle.recordFailure(userKey, now);
+      if (!publicDemo) usernameThrottle.recordFailure(userKey, now);
       ipThrottle.recordFailure(ipKey, now);
       // Same message for "no such user" and "wrong password".
       return errorResponse('Invalid username or password.', 401);

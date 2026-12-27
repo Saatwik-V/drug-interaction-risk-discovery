@@ -3,6 +3,7 @@ import { query } from '@/lib/postgres/client';
 import { requireRole } from '@/lib/auth/session';
 import { toErrorResponse, errorResponse } from '@/lib/api/respond';
 import { parseIdParam } from '@/lib/validation/schemas';
+import { demoSettings, demoLimitError } from '@/lib/demo/demo-mode';
 
 export const dynamic = 'force-dynamic';
 
@@ -86,6 +87,13 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     await requireRole(request, ['DOCTOR', 'ADMIN']);
+
+    // Public demo: sandbox patients are real rows until swept, so they count against the patient cap too.
+    const demo = demoSettings();
+    if (demo) {
+      const total = await query(`SELECT count(*)::int AS n FROM patients;`, [], 'ADMIN');
+      if (total.rows[0].n >= demo.maxPatients) throw demoLimitError('patients', demo);
+    }
 
     const suffix = Math.floor(1000 + Math.random() * 9000);
     const mrn = `${SANDBOX_PREFIX}${suffix}`;

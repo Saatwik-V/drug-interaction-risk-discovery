@@ -133,6 +133,16 @@ export async function getDirectInteractionsForDrugs(
   return res.rows;
 }
 
+/** Saved risk assessments for one patient (used by the public demo's per-patient cap). */
+export async function countAssessmentsForPatient(patientId: number): Promise<number> {
+  const res = await query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM risk_assessments WHERE patient_id = $1;`,
+    [patientId],
+    'DOCTOR'
+  );
+  return res.rows[0].n;
+}
+
 export interface FindingToInsert {
   drug_a_id: number;
   drug_b_id: number;
@@ -206,6 +216,14 @@ export async function persistAssessmentWithFindings(
 }
 
 
+/** createPatient() was asked to respect a cap and the table is full. Routes turn this into the demo-limit message. */
+export class PatientCapacityError extends Error {
+  constructor() {
+    super('Patient capacity reached.');
+    this.name = 'PatientCapacityError';
+  }
+}
+
 export async function createPatient(
   data: {
     fullName: string;
@@ -214,20 +232,40 @@ export async function createPatient(
     dateOfBirth: string;
     primaryCondition?: string;
   },
-  role: DatabaseRole = 'DOCTOR'
+  role: DatabaseRole = 'DOCTOR',
+  /** Public demo only: refuse the insert once the table already holds this many patients. */
+  maxPatients?: number
 ): Promise<Patient> {
-  const sql = `
-    INSERT INTO patients (mrn, full_name, gender, date_of_birth, primary_condition, is_synthetic)
-    VALUES ($1, $2, $3, $4, $5, TRUE)
-    RETURNING patient_id, mrn, full_name, date_of_birth::TEXT, gender, is_synthetic, primary_condition;
-  `;
-  const res = await query<Patient>(sql, [
+  const values = [
     data.mrn.trim(),
     data.fullName.trim(),
     data.gender,
     data.dateOfBirth,
     data.primaryCondition?.trim() || null,
-  ], role);
+  ];
+  const returning = `RETURNING patient_id, mrn, full_name, date_of_birth::TEXT, gender, is_synthetic, primary_condition`;
+  let res;
+  if (maxPatients === undefined) {
+    res = await query<Patient>(
+      `INSERT INTO patients (mrn, full_name, gender, date_of_birth, primary_condition, is_synthetic)
+       VALUES ($1, $2, $3, $4, $5, TRUE)
+       ${returning};`,
+      values,
+      role
+    );
+  } else {
+    // The count and the insert are one statement, so two visitors racing for the last slot
+    // can at worst overshoot by the number of concurrent requests, never by a lot.
+    res = await query<Patient>(
+      `INSERT INTO patients (mrn, full_name, gender, date_of_birth, primary_condition, is_synthetic)
+       SELECT $1::varchar, $2::varchar, $3::varchar, $4::date, $5::varchar, TRUE
+       WHERE (SELECT count(*) FROM patients) < $6::int
+       ${returning};`,
+      [...values, maxPatients],
+      role
+    );
+    if (res.rows.length === 0) throw new PatientCapacityError();
+  }
   return {
     ...res.rows[0],
     active_medication_count: 0,

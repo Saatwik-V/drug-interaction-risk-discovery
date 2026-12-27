@@ -224,6 +224,49 @@ export function isDemoMode(env: Env = process.env): boolean {
   return env.DEMO_MODE === 'true';
 }
 
+export const DEMO_DOCTOR_USERNAME = 'demo_doctor';
+export const DEMO_BANNER_TEXT = 'Public demo with synthetic data. Not medical advice.';
+
+export interface DemoSettings {
+  maxPatients: number;
+  maxPrescriptionsPerPatient: number;
+  maxAssessmentsPerPatient: number;
+  doctorUsername: string;
+  /** Deliberately NOT a secret: it is shown on the login page of the public demo. */
+  doctorPassword: string;
+}
+
+/** Variables that hold real secrets. The public demo password must never equal one of them. */
+const SECRET_VARIABLES = [
+  'JWT_SECRET', 'SEED_ADMIN_PASSWORD', 'SEED_DOCTOR_PASSWORD', 'POSTGRES_PASSWORD',
+  'APP_DOCTOR_DB_PASSWORD', 'APP_ADMIN_DB_PASSWORD', 'NEO4J_PASSWORD',
+];
+
+/**
+ * Settings for the public demo, or null when DEMO_MODE is not "true".
+ * Limits keep visitors from filling a free-tier database; DEMO_DOCTOR_PASSWORD is the one
+ * password in this project that is public on purpose (it is printed on the login page).
+ */
+export function getDemoSettings(env: Env = process.env): DemoSettings | null {
+  if (!isDemoMode(env)) return null;
+  const doctorPassword = requireEnv('DEMO_DOCTOR_PASSWORD', env);
+  if (doctorPassword.length < 12) {
+    throw new ConfigError('DEMO_DOCTOR_PASSWORD must be at least 12 characters.');
+  }
+  for (const name of SECRET_VARIABLES) {
+    if (env[name] && env[name] === doctorPassword) {
+      throw new ConfigError(`DEMO_DOCTOR_PASSWORD is shown to the public, so it must not be the same as ${name}.`);
+    }
+  }
+  return {
+    maxPatients: intFrom(env, 'DEMO_MAX_PATIENTS', 150, 1, 10_000),
+    maxPrescriptionsPerPatient: intFrom(env, 'DEMO_MAX_PRESCRIPTIONS_PER_PATIENT', 20, 1, 1000),
+    maxAssessmentsPerPatient: intFrom(env, 'DEMO_MAX_ASSESSMENTS_PER_PATIENT', 40, 1, 10_000),
+    doctorUsername: DEMO_DOCTOR_USERNAME,
+    doctorPassword,
+  };
+}
+
 /** True when cookies must carry the Secure flag. Only plain-http local runs turn it off. */
 export function cookieSecure(env: Record<string, string | undefined> = process.env): boolean {
   if (env.COOKIE_SECURE === 'false') return false;

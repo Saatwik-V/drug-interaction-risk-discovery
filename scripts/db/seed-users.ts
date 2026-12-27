@@ -1,34 +1,26 @@
 /**
- * Creates (or updates the password of) the two demo application logins:
- *   admin      (role ADMIN)   password = SEED_ADMIN_PASSWORD
- *   dr_sharma  (role DOCTOR)  password = SEED_DOCTOR_PASSWORD
+ * Creates (or updates the password of) the demo application logins:
+ *   admin       (role ADMIN)   password = SEED_ADMIN_PASSWORD
+ *   dr_sharma   (role DOCTOR)  password = SEED_DOCTOR_PASSWORD
+ *   demo_doctor (role DOCTOR)  password = DEMO_DOCTOR_PASSWORD   (only when DEMO_MODE=true)
  * Passwords come from the environment; only a bcrypt hash is stored in the database.
  * Run: npm run db:seed-users
  */
 import './env';
-import bcrypt from 'bcryptjs';
 import { query, closePostgresPool } from '../../lib/postgres/client';
-import { requireEnv } from '../../lib/config/env';
-
-const ACCOUNTS = [
-  { username: 'admin', fullName: 'System Administrator', role: 'ADMIN', envVar: 'SEED_ADMIN_PASSWORD' },
-  { username: 'dr_sharma', fullName: 'Dr. Ramesh Sharma, MD', role: 'DOCTOR', envVar: 'SEED_DOCTOR_PASSWORD' },
-] as const;
+import { requireEnv, getDemoSettings } from '../../lib/config/env';
+import { upsertAccount, ADMIN_ACCOUNT, DEMO_DOCTOR_ACCOUNT, type AccountSpec } from './accounts';
 
 async function main() {
-  for (const account of ACCOUNTS) {
-    const password = requireEnv(account.envVar);
-    if (password.length < 12) throw new Error(`${account.envVar} must be at least 12 characters.`);
-    const hash = await bcrypt.hash(password, 10);
-    await query(
-      `INSERT INTO user_accounts (username, password_hash, full_name, role, is_active)
-       VALUES ($1, $2, $3, $4, TRUE)
-       ON CONFLICT (username) DO UPDATE
-         SET password_hash = EXCLUDED.password_hash, full_name = EXCLUDED.full_name,
-             role = EXCLUDED.role, is_active = TRUE;`,
-      [account.username, hash, account.fullName, account.role],
-      'ADMIN'
-    );
+  const accounts: (AccountSpec & { envVar: string })[] = [
+    { ...ADMIN_ACCOUNT, password: requireEnv('SEED_ADMIN_PASSWORD'), envVar: 'SEED_ADMIN_PASSWORD' },
+    { username: 'dr_sharma', fullName: 'Dr. Ramesh Sharma, MD', role: 'DOCTOR', password: requireEnv('SEED_DOCTOR_PASSWORD'), envVar: 'SEED_DOCTOR_PASSWORD' },
+  ];
+  const demo = getDemoSettings();
+  if (demo) accounts.push({ ...DEMO_DOCTOR_ACCOUNT, password: demo.doctorPassword, envVar: 'DEMO_DOCTOR_PASSWORD' });
+
+  for (const account of accounts) {
+    await upsertAccount((sql, params) => query(sql, params as unknown[], 'ADMIN'), account);
     console.log(`  ${account.username} (${account.role}): password set from ${account.envVar}`);
   }
 }

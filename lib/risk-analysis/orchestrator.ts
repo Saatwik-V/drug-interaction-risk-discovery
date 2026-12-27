@@ -3,6 +3,7 @@ import {
   getActivePrescriptions,
   getDirectInteractionsForDrugs,
   persistAssessmentWithFindings,
+  countAssessmentsForPatient,
   FindingToInsert,
   Patient,
   PrescriptionWithDrug,
@@ -13,6 +14,7 @@ import {
   findCandidateMultiHopPathways,
   CandidatePathway,
 } from '../neo4j/graph-service';
+import { demoSettings, demoLimitMessage } from '../demo/demo-mode';
 
 export interface RiskAssessmentResponse {
   assessment_id: number | null;
@@ -31,6 +33,8 @@ export interface RiskAssessmentResponse {
    * 'unavailable' Neo4j failed: "0 candidate pathways" then means "unknown", not "none"
    */
   graph_status: 'ok' | 'skipped' | 'unavailable';
+  /** Set when something about this run needs a sentence for the user (for example the public demo's save limit). */
+  notice?: string;
   direct_findings: DirectInteractionResult[];
   multi_hop_candidates: CandidatePathway[];
   scientific_disclaimer: string;
@@ -149,15 +153,25 @@ export async function orchestrateRiskAssessment(
     });
   }
 
-  // 6. Persist assessment session and findings in PostgreSQL
-  const assessmentId = await persistAssessmentWithFindings(
-    patientId,
-    doctorUsername,
-    drugIds.length,
-    requestedMaxHopDepth,
-    notes,
-    findingsToInsert
-  );
+  // 6. Persist assessment session and findings in PostgreSQL.
+  // Public demo: once a patient has the maximum number of saved assessments the analysis still
+  // runs and is shown, it is just not saved. Refusing it would break the demo for the next
+  // visitor on the seeded patients, which is the main thing they come to look at.
+  const demo = demoSettings();
+  let notice: string | undefined;
+  let assessmentId: number | null = null;
+  if (demo && (await countAssessmentsForPatient(patientId)) >= demo.maxAssessmentsPerPatient) {
+    notice = `${demoLimitMessage('assessments', demo)} This result is shown but was not saved.`;
+  } else {
+    assessmentId = await persistAssessmentWithFindings(
+      patientId,
+      doctorUsername,
+      drugIds.length,
+      requestedMaxHopDepth,
+      notes,
+      findingsToInsert
+    );
+  }
 
   const maxSeverity = determineMaxSeverity(directFindings, multiHopCandidates);
 
@@ -173,6 +187,7 @@ export async function orchestrateRiskAssessment(
       max_hop_depth_searched: requestedMaxHopDepth,
     },
     graph_status: graphStatus,
+    ...(notice ? { notice } : {}),
     direct_findings: directFindings,
     multi_hop_candidates: multiHopCandidates,
     scientific_disclaimer:

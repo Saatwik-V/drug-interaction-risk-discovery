@@ -19,6 +19,9 @@ test('errors the server answered are NOT disguised as "waking up"', () => {
   assert.equal(isGraphUnreachable(driverError('Neo.ClientError.Security.Unauthorized', 'The client is unauthorized due to authentication failure.')), false);
   assert.equal(isGraphUnreachable(driverError('Neo.ClientError.Statement.SyntaxError', 'Invalid input')), false);
   assert.equal(isGraphUnreachable(driverError('Neo.ClientError.Schema.ConstraintValidationFailed', 'already exists')), false);
+  // the server answered, even though the text contains words that look like a network problem
+  assert.equal(isGraphUnreachable(driverError('Neo.ClientError.Transaction.TransactionTimedOut', 'The transaction has timed out')), false);
+  assert.equal(isGraphUnreachable(driverError('Neo.ClientError.Security.Unauthorized', 'authentication failure: connection timed out waiting for the auth provider')), false);
   assert.equal(isGraphUnreachable(new Error('something else')), false);
   assert.equal(isGraphUnreachable(undefined), false);
 });

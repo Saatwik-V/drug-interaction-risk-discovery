@@ -17,7 +17,7 @@ const DUMMY_HASH = '$2b$10$x5Dun7gJPjHbgJCU8DI9F.8W8qMyCLUwMlgD9v2KRTaYJ.uiuzKoa
 /** PostgreSQL role names the app must never create, alter or drop. */
 const RESERVED_ROLE_NAMES = new Set([
   'postgres', 'public', 'admin', 'root', 'role_doctor', 'role_admin',
-  'app_doctor_user', 'app_admin_user', 'dr_sharma',
+  'app_doctor_user', 'app_admin_user', 'dr_sharma', 'demo_doctor',
 ]);
 
 export function isReservedRoleName(name: string): boolean {

@@ -1,9 +1,15 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import NetworkCanvas from '@/components/ui/NetworkCanvas';
 import { safeRedirectPath } from '@/lib/validation/safe-redirect';
+
+interface DemoInfo {
+  username: string;
+  password: string;
+  limits: { maxPatients: number; maxPrescriptionsPerPatient: number };
+}
 
 function LoginFormContent() {
   const router = useRouter();
@@ -15,6 +21,24 @@ function LoginFormContent() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set only when the server runs in public demo mode (DEMO_MODE=true). The demo password is
+  // public on purpose; the admin account is never part of this.
+  const [demo, setDemo] = useState<DemoInfo | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/demo/info')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.demo && data.account) setDemo(data.account as DemoInfo);
+      })
+      .catch(() => {
+        // No demo box if the endpoint cannot be reached; the normal form still works.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,6 +75,13 @@ function LoginFormContent() {
     setError(null);
   };
 
+  const handleDemoFill = () => {
+    if (!demo) return;
+    setUsername(demo.username);
+    setPassword(demo.password);
+    setError(null);
+  };
+
   return (
     <div className="login-shell">
       <aside className="login-aside" aria-hidden="true">
@@ -67,7 +98,33 @@ function LoginFormContent() {
       <section className="login-panel">
         <div className="login-card">
           <h1>Sign in</h1>
-          <p className="login-sub">Use the clinician or admin account created by <code className="mono">npm run db:seed-users</code>.</p>
+          {demo ? (
+            <p className="login-sub">This is a public demo. Sign in with the demo doctor account below.</p>
+          ) : (
+            <p className="login-sub">Use the clinician or admin account created by <code className="mono">npm run db:seed-users</code>.</p>
+          )}
+
+          {demo && (
+            <section className="demo-box" aria-labelledby="demo-box-title" data-testid="demo-box">
+              <div className="demo-box-title" id="demo-box-title">
+                Try the demo
+                <span className="badge badge-doctor" style={{ padding: '1px 6px', fontSize: '0.64rem' }}>Doctor</span>
+              </div>
+              <p>
+                These credentials are public on purpose. The data is synthetic, the demo allows at most {demo.limits.maxPatients}{' '}
+                patients and {demo.limits.maxPrescriptionsPerPatient} prescriptions per patient, and it is not medical advice.
+              </p>
+              <dl>
+                <dt>Username</dt>
+                <dd>{demo.username}</dd>
+                <dt>Password</dt>
+                <dd>{demo.password}</dd>
+              </dl>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={handleDemoFill} data-testid="demo-fill">
+                Fill in the demo login
+              </button>
+            </section>
+          )}
 
           {error && (
             <div className="alert alert-error" role="alert">
@@ -84,7 +141,7 @@ function LoginFormContent() {
                 className="form-input"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="dr_sharma or admin"
+                placeholder={demo ? demo.username : 'dr_sharma or admin'}
                 required
                 autoComplete="username"
                 autoFocus
@@ -117,17 +174,19 @@ function LoginFormContent() {
             </button>
           </form>
 
-          <div className="login-roles">
-            <span className="login-roles-label">Fill in a username</span>
-            <div className="login-roles-row">
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickFill('dr_sharma')}>
-                <span className="badge badge-doctor" style={{ padding: '1px 6px', fontSize: '0.64rem' }}>Doctor</span> dr_sharma
-              </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickFill('admin')}>
-                <span className="badge badge-admin" style={{ padding: '1px 6px', fontSize: '0.64rem' }}>Admin</span> admin
-              </button>
+          {!demo && (
+            <div className="login-roles">
+              <span className="login-roles-label">Fill in a username</span>
+              <div className="login-roles-row">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickFill('dr_sharma')}>
+                  <span className="badge badge-doctor" style={{ padding: '1px 6px', fontSize: '0.64rem' }}>Doctor</span> dr_sharma
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickFill('admin')}>
+                  <span className="badge badge-admin" style={{ padding: '1px 6px', fontSize: '0.64rem' }}>Admin</span> admin
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <p className="login-security">
             Passwords are checked against salted bcrypt hashes. The session lives in an HttpOnly cookie, and repeated failures are throttled.
