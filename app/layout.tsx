@@ -1,35 +1,55 @@
-import type { Metadata } from 'next';
-import '@fontsource-variable/inter';
-import '@fontsource-variable/jetbrains-mono';
+import type { Metadata, Viewport } from 'next';
+import localFont from 'next/font/local';
+import './legacy.css';
 import './globals.css';
+import './ui.css';
 import Navbar from '@/components/Navbar';
+import Footer from '@/components/Footer';
 import { ToastProvider } from '@/components/ui/Toast';
 import DemoBanner from '@/components/DemoBanner';
+import TourOverlay from '@/components/TourOverlay';
+import { cookies } from 'next/headers';
+import { SESSION_COOKIE_NAME, verifySessionToken } from '@/lib/auth/jwt';
 
-// Fonts are npm packages (bundled at build time): no request to Google at build
-// or run time, so `next build` works offline and in CI.
+// Both typefaces are files in this repository (app/fonts, SIL Open Font License), served by next/font:
+// no request to Google or any other host, which the Content-Security-Policy would block anyway.
+const sans = localFont({
+  src: './fonts/SchibstedGrotesk-latin-wght.woff2',
+  variable: '--font-schibsted',
+  weight: '400 900',
+  display: 'swap',
+});
+const mono = localFont({
+  src: './fonts/JetBrainsMono-latin-wght.woff2',
+  variable: '--font-jbmono',
+  weight: '100 800',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
-  title: 'RxGraph — Patient-Specific Multi-Hop Drug Interaction Risk Discovery',
+  title: 'RxGraph: patient-specific multi-hop drug interaction discovery',
   description:
-    'An experiential learning dual-database prototype comparing relational lookups with bounded graph traversals for polypharmacy risk discovery. PES University DBMS Level 3.',
+    'An educational dual-database prototype (PostgreSQL and Neo4j) that finds the drug interactions a pairwise lookup cannot see. PES University DBMS Level 3.',
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export const viewport: Viewport = { themeColor: '#101b27', colorScheme: 'dark' };
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+  const payload = token ? await verifySessionToken(token) : null;
+  const session = payload ? { userId: payload.userId, username: payload.username, fullName: payload.fullName, role: payload.role } : null;
   return (
-    <html lang="en">
+    <html lang="en" data-scroll-behavior="smooth" className={`${sans.variable} ${mono.variable}`}>
       <body>
         <ToastProvider>
           <a href="#main" className="skip-link">Skip to content</a>
           <DemoBanner />
-          <Navbar />
-          <main id="main" tabIndex={-1} style={{ minHeight: 'calc(100vh - 75px)', padding: '32px 0 64px', outline: 'none' }}>
+          <Navbar session={session} />
+          <main id="main" tabIndex={-1} style={{ outline: 'none' }}>
             {children}
           </main>
+          <Footer />
+          <TourOverlay signedIn={!!session} />
         </ToastProvider>
       </body>
     </html>
