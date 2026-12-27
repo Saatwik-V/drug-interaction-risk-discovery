@@ -211,6 +211,7 @@ test.describe('v2: admin console', () => {
     await enterAs(page, 'admin');
     await page.waitForURL('**/admin');
     await expect(page.getByTestId('demo-admin-badge')).toBeVisible();
+    await page.getByTestId('admin-tab-accounts').click();
     await expect(page.getByTestId('users-table')).toContainText('dr_sharma');
 
     await page.getByLabel('Username').fill('dr_mehta');

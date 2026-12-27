@@ -137,6 +137,22 @@ export async function installMockApi(page: Page, opts: MockOptions = {}): Promis
       }
       return json(route, { success: false, error: 'Prescription not found.' }, 404);
     }
+    if (path === '/api/admin/users' && method === 'POST') {
+      const b = JSON.parse(req.postData() || '{}');
+      const u = String(b.username ?? '').trim().toLowerCase();
+      return json(route, {
+        success: false,
+        error: 'Disabled in the public demo: create a database user. A real administrator could do this; the demo administrator cannot.',
+        code: 'DEMO_RESTRICTED',
+        action: 'create a database user',
+        explanation: 'The demo administrator login is shared by every visitor, so actions that change shared state for everyone are switched off.',
+        wouldRun: [
+          `INSERT INTO user_accounts (username, password_hash, full_name, role, is_active) VALUES ('${u}', '<bcrypt hash>', '${b.fullName ?? ''}', '${b.role ?? 'DOCTOR'}', TRUE);`,
+          `CREATE USER ${u} WITH PASSWORD '***';`,
+          `GRANT role_doctor TO ${u};`,
+        ],
+      }, 403);
+    }
     return route.continue();
   });
   return state;
