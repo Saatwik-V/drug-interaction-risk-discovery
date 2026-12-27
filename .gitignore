@@ -205,3 +205,8 @@ id_rsa*
 test-results/
 playwright-report/
 playwright/.cache/
+
+# Hosted deployment values written by `npm run deploy:bootstrap` (secrets: never commit)
+deploy.env
+deploy.env.*
+*.env.local

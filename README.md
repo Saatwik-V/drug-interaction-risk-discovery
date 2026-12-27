@@ -22,6 +22,14 @@ https://github.com/user-attachments/assets/7f4a48be-d55d-4cf4-839e-3bb7b294d6f4
 
 <sub>About 50 seconds: the problem, the approach, how it fits together, then a real run of the project's data-invariant tests (11 passed when recorded; there are now 15 Python tests).</sub>
 
+## Live demo
+
+**Live demo: _not deployed yet. The URL will go here after the first deployment: `https://<to-be-filled-after-deployment>`._**
+
+The deployment is prepared: Next.js on Vercel (free), PostgreSQL on Neon (free), Neo4j on Aura (free), a one-command database bootstrap
+(`npm run deploy:bootstrap`) and a public demo mode with a shared demo doctor account, data caps and a banner. The demo uses synthetic data only and is not medical advice.
+How it is built, what each free service limits, and the steps to deploy: [docs/07-deployment.md](docs/07-deployment.md).
+
 ## The problem
 
 Most interaction checkers look at two drugs at a time. But a patient on several medicines can have a risk that only shows up through a third drug.
@@ -132,13 +140,16 @@ Measured on Next.js 16.5.3 with PostgreSQL 16.16 and Node 22.23.5. **Neo4j was t
 
 | Command | Result |
 |---|---|
-| `npm run test:unit` | 69 passed |
+| `npm run test:unit` | 124 passed |
 | `npm run test:python` | 15 passed |
 | `npm run test:integration` | 30 passed (fake Neo4j) |
 | `npm run test:auth` | 26 passed |
 | `npm run test:hardening` | 50 passed (including PostgreSQL denying a doctor UPDATE and DELETE on findings) |
+| `npm run test:hosted` | 27 passed (deep health check, graph and database outages, production headers) |
 | `npm run test:e2e` | 8 passed (4 browser tests at 1440 px and 390 px) |
-| `bash scripts/mutation-sanity.sh` | 11 of 11 deliberately planted bugs caught ([output](docs/results/mutation-sanity.txt)) |
+| `npm run test:demo` | 49 passed (public demo: caps, banner, throttling, a demo doctor cannot reach admin features, 4 browser tests) |
+| `npm run test:bootstrap` | 36 passed (the deployment bootstrap against a throw-away database) |
+| `bash scripts/mutation-sanity.sh` | 16 of 16 deliberately planted bugs caught ([output](docs/results/mutation-sanity.txt)) |
 | `npm run lint`, `npm run typecheck`, `npm run build`, `npm run check:secrets` | pass |
 
 ## Limitations (stated plainly)
@@ -147,7 +158,8 @@ Measured on Next.js 16.5.3 with PostgreSQL 16.16 and Node 22.23.5. **Neo4j was t
 - The demo graph is small (10 drugs). No benchmark numbers are claimed.
 - Login throttling is in memory (resets on restart); sessions cannot be revoked before they expire (8 hours).
 - Runs on Next.js 16 and React 19. `npm audit` reports 0 vulnerabilities; the upgrade is written up in [docs/06-nextjs-16-upgrade.md](docs/06-nextjs-16-upgrade.md). Nine fetch-on-mount effects still carry a lint exception (a tracked follow-up).
-- Docker Compose and macOS instructions were written but not run by the author of this branch; GitHub Actions has not been run yet.
+- Docker Compose and macOS instructions were written but not run by the author of this branch.
+- The hosted deployment (Vercel, Neon, Aura) has been prepared and tested against local and CI databases, but has not been run on the real services yet; [docs/07-deployment.md](docs/07-deployment.md) lists what is unverified.
 - The old demo passwords remain in git history. Do not reuse them anywhere.
 
 ## Project structure
@@ -157,7 +169,7 @@ app/            pages and API route handlers (Next.js App Router)
 components/     UI: risk/ (graph and explanation), landing/, ui/
 lib/            config, auth, validation, security, postgres, neo4j, risk-analysis
 database/       postgres/*.sql and neo4j/*.cypher (schema, triggers, roles, seeds)
-scripts/        setup-env, db setup/seed, secret scan, verify, screenshots, Python pipeline
+scripts/        setup-env, db setup/seed, deploy/ (hosted bootstrap), secret scan, verify, screenshots, Python pipeline
 tests/          unit-ts, unit (Python), integration, e2e, support/fake-neo4j (test only)
 docs/           numbered guides (00-05), security, concepts map, course documents
 ```
@@ -172,6 +184,7 @@ docs/           numbered guides (00-05), security, concepts map, course document
 | [Documentation index](docs/README.md) | where to start |
 | [What changed and why](docs/02-what-changed.md) | every change with its commit |
 | [Security](docs/security.md) | threat model, fixes, open items |
+| [Deployment](docs/07-deployment.md) | free live demo on Vercel, Neon and Aura |
 | [Interview guide](docs/05-interview-guide.md) | pitches, questions and answers |
 | [ER diagram](docs/database-design/ER_Diagram_Final.pdf) | Entities and relationships |
 | [Relational schema](docs/database-design/Relational_Schema_Final.pdf) | Tables, keys and constraints |

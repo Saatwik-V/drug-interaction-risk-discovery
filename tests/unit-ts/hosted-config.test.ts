@@ -129,3 +129,10 @@ test('the Neo4j driver accepts the Aura URI and our options (a +s scheme must no
   });
   await driver.close(); // constructing it did not throw; no connection is opened until a session runs
 });
+
+test('NEO4J_DATABASE is optional and trimmed', () => {
+  const env = { ...NEO_BASE, NEO4J_URI: 'neo4j+s://abc123.databases.neo4j.io' };
+  assert.equal(getNeo4jConfig(env).database, undefined);
+  assert.equal(getNeo4jConfig({ ...env, NEO4J_DATABASE: '  ' }).database, undefined);
+  assert.equal(getNeo4jConfig({ ...env, NEO4J_DATABASE: ' abc123 ' }).database, 'abc123');
+});

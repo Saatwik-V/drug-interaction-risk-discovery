@@ -10,7 +10,8 @@ Goal: you can explain this project, defend its choices, and say honestly what yo
    A truthful sentence: *"I audited the project for security and engineering gaps, fixed them, and verified the result by running the test suites and breaking the code on purpose to see the tests fail."*
    Be ready to explain any file you point to.
 3. **The Next.js 16 upgrade (PR #7):** Next 14.2 to 16.5, React 18 to 19, `npm audit` from a critical and a high finding to 0, with the same 198 checks passing. Write-up: `06-nextjs-16-upgrade.md`.
-4. **Things not done yet:** session revocation, a shared login-throttle store, a real-Neo4j run outside CI. Say so when asked about limits.
+4. **The free live demo (PRs #9 onwards):** Vercel + Neon + Aura, a bootstrap script, a safe public demo mode, a deep health check, a keep-alive job. Write-up: `07-deployment.md`.
+5. **Things not done yet:** session revocation, a shared login-throttle store, a real-Neo4j run outside CI. Say so when asked about limits.
 
 ## The 60-second pitch
 
@@ -65,7 +66,7 @@ Goal: you can explain this project, defend its choices, and say honestly what yo
 23. **What is in git history that should not be?** The old demo passwords. They protected only local databases; history was not rewritten. If reused elsewhere, rotate them.
 
 ### Engineering and testing
-24. **How do you know the tests are meaningful?** `scripts/mutation-sanity.sh` plants 11 bugs one at a time; each makes a test fail. I also ran the browser test with a wrong password to watch it fail.
+24. **How do you know the tests are meaningful?** `scripts/mutation-sanity.sh` plants 16 bugs one at a time; each makes a test fail. I also ran the browser test with a wrong password to watch it fail.
 25. **Your graph tests ran against a fake Neo4j. Is that a problem?** For the sandbox, yes, and I say so. The fake speaks real Bolt but answers by matching query text, so it cannot prove the Cypher is correct. CI runs the same suites against real Neo4j for that.
 26. **Why does the hero graph show those 10 drugs?** It is the real seeded graph. A unit test parses `02_import.cypher` and fails if the picture differs from it.
 27. **What did the Python tests originally test?** Mostly helper logic written inside the tests. I kept them and added tests that run the real pipeline scripts on a small fixture.
@@ -75,6 +76,12 @@ Goal: you can explain this project, defend its choices, and say honestly what yo
 ### Front end
 30. **Why a canvas on the landing page and SVG on the patient page?** The hero is decorative and animated (cheap on canvas). The patient graph is information that needs labels, focus and screen-reader text (better as SVG).
 31. **Accessibility?** Skip link, focus rings, labelled controls, keyboard-focusable graph nodes, the findings list as a text alternative to the picture, `prefers-reduced-motion` respected.
+
+### Deployment
+32. **Why Neon and Aura?** I wanted real PostgreSQL and real Neo4j for free. The app uses triggers, roles and GRANTs, and its graph code is Cypher, so a look-alike database would hide bugs. Neon is PostgreSQL with a free plan that scales to zero and can be added to a Vercel project; Aura is Neo4j's own hosted free tier. Vercel runs the Next.js app. All three have limits (1 GB on Neon, a pause after 72 hours on Aura, non-commercial use on Vercel Hobby) and I wrote them down in `07-deployment.md`.
+33. **What happens when Aura pauses?** The graph calls fail. The API answers 503 with a code, DBMS Studio shows "the graph database is waking up, try again in a minute", and risk discovery still shows the documented interactions from PostgreSQL and says the multi-hop search did not run, so "no candidates" is never read as "no risk". A daily GitHub Actions job calls `/api/system/health?deep=1` to keep it in use, and goes red if the graph is down. I have not seen a real paused Aura instance, so I would say that, and that I think it has to be resumed by hand.
+34. **How is the public demo account kept safe?** It is a DOCTOR whose password is printed on the login page on purpose, and it cannot do more than a doctor can: the app gives 403 on every admin route and PostgreSQL itself refuses `CREATE ROLE`, `CREATE TABLE` and `GRANT` to that login. The admin password is generated, never shown, and different from the demo password (the app checks that at start). Caps on patients, prescriptions and saved assessments stop it filling the free database, with a friendly 409. The one thing I relaxed is the per-username lockout for that account, because its password is public and a lockout would let a stranger shut every visitor out; the per-address throttle still applies.
+35. **What would you change for real production?** Not use free tiers. Keep login throttling and sessions in a shared store (Redis or PostgreSQL) so they work across instances and can be revoked. Give the DBMS Studio a role with only CREATEROLE instead of the owner connection. Back up both databases and test restoring. Use PostgreSQL's connection pooling deliberately, put secrets in a managed secret store with rotation, add monitoring and alerts, and not ship a public demo account at all.
 
 ## Glossary
 
@@ -100,3 +107,6 @@ Goal: you can explain this project, defend its choices, and say honestly what yo
 | Bolt | Neo4j's network protocol |
 | Mutation sanity check | deliberately breaking the code to prove the tests notice |
 | Fake Neo4j | the test-only server in `tests/support/fake-neo4j/`; not a database |
+| Scale to zero | a hosted database that stops its compute when idle and starts it again on the next connection (Neon: after 5 minutes) |
+| Aura | Neo4j's hosted service; the Free plan pauses after 72 hours without use |
+| Bootstrap | the one-time script that builds the hosted databases and writes the Vercel variables |

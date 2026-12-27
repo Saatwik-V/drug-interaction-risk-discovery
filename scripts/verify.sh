@@ -44,9 +44,10 @@ if [ "$FULL" -eq 1 ]; then
     step "integration tests (30 checks)"         npm run --silent test:integration
     step "auth + RBAC tests (26 checks)"         npm run --silent test:auth
     step "hardening tests (50 checks)"           npm run --silent test:hardening
-    step "hosted-readiness tests (24 checks)"    npm run --silent test:hosted
+    step "hosted-readiness tests (27 checks)"    npm run --silent test:hosted
     step "browser smoke test (Playwright)"       npm run --silent test:e2e
     step "public demo tests (49 checks)"         npm run --silent test:demo
+    step "deploy bootstrap tests (36 checks)"    npm run --silent test:bootstrap
   fi
 fi
 

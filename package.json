@@ -22,7 +22,9 @@
     "fake:neo4j": "tsx tests/support/run-fake-neo4j.ts",
     "test:hardening": "tsx tests/integration/test_hardening.ts",
     "test:hosted": "tsx tests/integration/test_hosted_readiness.ts",
-    "test:demo": "tsx tests/integration/test_demo_mode.ts"
+    "test:demo": "tsx tests/integration/test_demo_mode.ts",
+    "deploy:bootstrap": "tsx scripts/deploy/bootstrap.ts",
+    "test:bootstrap": "tsx tests/integration/test_deploy_bootstrap.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0",

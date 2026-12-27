@@ -45,6 +45,11 @@ SELECT format('CREATE USER app_admin_user WITH PASSWORD %L', :'admin_pw')
 SELECT format('ALTER USER app_admin_user WITH PASSWORD %L', :'admin_pw')
  WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_admin_user') \gexec
 
+-- @@bootstrap:after-login-roles
+-- Everything ABOVE this line needs psql (meta-commands and \gexec). Everything BELOW it is plain SQL.
+-- scripts/deploy/bootstrap.ts (npm run deploy:bootstrap) creates the roles above itself with the
+-- same create-or-alter logic, then runs only the part below, so it needs no psql on your machine.
+-- Keep that split intact: tests/unit-ts/deploy-bootstrap.test.ts checks it.
 GRANT role_doctor TO app_doctor_user;
 GRANT role_admin TO app_admin_user;
 

@@ -40,7 +40,8 @@ async function main() {
   const doctorPassword = requireEnv('SEED_DOCTOR_PASSWORD');
 
   console.log('>>> Deep health check with both databases up');
-  const ok = await spawnApp(3101, {});
+  // COOKIE_SECURE is left unset here (the helper sets it to "false" by default), as on Vercel.
+  const ok = await spawnApp(3101, { COOKIE_SECURE: undefined });
   try {
     const res = await fetch(`${ok.base}/api/system/health?deep=1`);
     const body = await res.json();
@@ -56,6 +57,15 @@ async function main() {
     check(leaks(JSON.stringify(body)) === null, 'deep health contains no secrets, hosts, ports or stack traces', String(leaks(JSON.stringify(body))));
     const plain = await (await fetch(`${ok.base}/api/system/health`)).json();
     check(plain.services.postgres.latencyMs === undefined, 'the plain health check still shows status only to anonymous callers');
+
+    console.log('\n>>> Production settings that Vercel relies on');
+    const page = await fetch(`${ok.base}/login`);
+    const csp = page.headers.get('content-security-policy') ?? '';
+    check(/connect-src 'self'(;|$)/.test(csp) && !/connect-src[^;]*(https?:|wss?:|\*)/.test(csp), "the CSP allows only same-origin connections (connect-src 'self'): the browser never talks to a database host");
+    check(/max-age=\d+/.test(page.headers.get('strict-transport-security') ?? ''), 'Strict-Transport-Security is sent in production');
+    const signIn = await fetch(`${ok.base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'dr_sharma', password: doctorPassword }) });
+    const cookie = signIn.headers.get('set-cookie') ?? '';
+    check(signIn.status === 200 && /;\s*Secure/i.test(cookie) && /HttpOnly/i.test(cookie), 'the session cookie is Secure and HttpOnly when COOKIE_SECURE is not overridden');
   } finally {
     await ok.stop();
   }

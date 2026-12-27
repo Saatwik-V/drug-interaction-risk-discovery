@@ -34,7 +34,8 @@ export async function runCypher<T = any>(
   cypher: string,
   params: Record<string, any> = {}
 ): Promise<T[]> {
-  const session: Session = getNeo4jDriver().session();
+  const { database } = getNeo4jConfig();
+  const session: Session = getNeo4jDriver().session(database ? { database } : undefined);
   try {
     const result = await session.run(cypher, params, { timeout: getNeo4jDriverSettings().queryTimeoutMs });
     return result.records.map((r) => r.toObject() as T);

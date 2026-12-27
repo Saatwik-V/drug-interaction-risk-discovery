@@ -134,13 +134,16 @@ make verify     # also: production build, integration, auth, hardening and brows
 | `npm run check:secrets` | nothing | no secrets in tracked files | OK |
 | `npm run lint` | nothing | ESLint, zero warnings | passes |
 | `npm run typecheck` | nothing | TypeScript strict | passes |
-| `npm run test:unit` | nothing | 69 unit tests (config, JWT, throttle, validation, risk logic, graph layout, demo graph, fake Bolt, scanner) | **69/69** |
+| `npm run test:unit` | nothing | 124 unit tests (config, JWT, throttle, validation, risk logic, graph layout, demo graph, fake Bolt, scanner, hosted-database settings, retry, demo mode, deploy bootstrap) | **124/124** |
 | `npm run test:python` | pandas | 15 tests: 11 original invariants + 4 real-pipeline tests | **15/15** |
-| `bash scripts/mutation-sanity.sh` | nothing | plants 11 bugs; tests must fail each time | **11/11 caught** |
+| `bash scripts/mutation-sanity.sh` | nothing | plants 16 bugs; tests must fail each time | **16/16 caught** |
 | `npm run test:integration` | PostgreSQL + Neo4j (or fake) | 30 checks: schema, constraints, triggers, procedures, graph, APIs | **30/30** (with the fake Neo4j) |
 | `npm run test:auth` | + app on :3000 | 26 checks: login, cookies, role gates, RBAC | **26/26** |
 | `npm run test:hardening` | + app on :3000 | 50 checks: throttling, headers, safe demos, GRANT denials, BEFORE trigger | **50/50** |
 | `npm run test:e2e` | + app on :3000 | Playwright, 4 tests x 2 screen sizes | **8/8** |
+| `npm run test:hosted` | databases, a build (`npm run build`) | starts its own app copies: deep health, graph or PostgreSQL unreachable, CSP/HSTS/Secure cookie | **27/27** |
+| `npm run test:demo` | databases, a build, Playwright | starts its own demo-mode copy: caps, banner, throttling, admin-only boundary, browser tests | **49/49** |
+| `npm run test:bootstrap` | databases | runs `npm run deploy:bootstrap` against a throw-away database; **resets the passwords of `app_doctor_user` and `app_admin_user` and then restores them from `.env.local`** | **36/36** |
 
 Playwright needs its browser once: `npx playwright install chromium`
 (on a fresh Ubuntu also `npx playwright install-deps chromium`).
@@ -167,8 +170,9 @@ For the browser test I also ran it with a wrong password and it failed as it sho
 ### Test counts for your resume
 
 - Original claim: **67** = 30 integration + 26 auth + 11 Python. Still true.
-- Now: 30 + 26 + 50 + 69 + 15 + 8 = **198** automated checks (counting each Playwright test once per screen size).
-  Say "198 automated checks" only if you can explain the groups above.
+- After the Next.js 16 upgrade: 30 + 26 + 50 + 69 + 15 + 8 = **198**.
+- Now: 124 + 15 + 30 + 26 + 50 + 27 + 8 + 49 + 36 = **365** automated checks (counting each Playwright test once per screen size; the 49 demo checks include 4 browser tests).
+  Say a number only if you can explain the groups above.
 
 ## 8. Screenshots
 
@@ -202,6 +206,6 @@ npm run db:setup && npm run db:seed-users && npm run db:seed-neo4j    # reset de
 | `no such file or directory` for `docker` / daemon not running | Docker not started | start Docker Desktop (macOS) or `sudo systemctl start docker` (Ubuntu), or use Route B |
 | login always fails with "Too many failed sign-in attempts" | throttle (5 per user per 15 minutes) | wait, or restart the app (the counter is in memory) |
 | you can sign in but the next page sends you back to login on `http://` | the session cookie is `Secure` in production mode and the site is not on localhost | use `http://localhost:3000`, or set `COOKIE_SECURE=false` in `.env.local` for plain-http testing |
-| `ECONNREFUSED 127.0.0.1:7687` | Neo4j (or the fake) not running | start it; the app still works but shows the "Neo4j was not reachable" warning |
+| `ECONNREFUSED 127.0.0.1:7687` | Neo4j (or the fake) not running | start it; the app still works, risk analysis says the graph database is waking up and DBMS Studio's graph section shows a "try again in a minute" panel |
 | `Port 3000 is already in use` | another dev server | stop it, or `npm run dev -- -p 3001` and set `TEST_BASE_URL=http://localhost:3001` for tests |
 | Playwright: `Executable doesn't exist` | browser not installed | `npx playwright install chromium` |

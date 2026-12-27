@@ -60,9 +60,19 @@ Full output: [results/npm-audit.txt](results/npm-audit.txt), produced by `npm au
 - CI now runs `npm audit --omit=dev --audit-level=high` and fails on any new high or critical advisory, instead of only reporting.
 - Before upgrading I had argued the advisories did not apply because the app uses no Server Actions, image optimizer or rewrites. That reasoning is no longer needed, and is not something to rely on in an interview.
 
+## Hosted deployment and the public demo
+
+Details in [07-deployment.md](07-deployment.md). The security-relevant points:
+
+- **TLS is checked.** In production a remote PostgreSQL URL must carry `sslmode=require` and a remote Neo4j URI must be `neo4j+s://`; the app refuses to start otherwise.
+- **The demo account is public, the admin is not.** `demo_doctor` (role DOCTOR) has its password printed on the login page. `DEMO_DOCTOR_PASSWORD` may not equal any real secret (checked at start). The admin login and every real secret are never part of any public response.
+- **A demo doctor cannot reach DDL or DCL.** The app answers 403 on every admin route and PostgreSQL answers 42501 to `CREATE ROLE`, `CREATE TABLE` and `GRANT` from the doctor login. `tests/integration/test_demo_mode.ts` checks both.
+- **Caps** (150 patients, 20 prescriptions per patient, 40 saved assessments per patient) stop a visitor filling a free database. Login throttling stays on per address; the public account alone has no per-username lockout, because its password is public and a lockout would only let a stranger shut every visitor out.
+- **Health output is safe.** `/api/system/health?deep=1` returns status, latency and counts, never hosts, credentials, error text or stack traces.
+
 ## What is NOT solved (be honest about these in an interview)
 
-- **Login throttling is in memory.** It resets when the server restarts and does not work across several server instances.
+- **Login throttling is in memory.** It resets when the server restarts and does not work across several server instances (on Vercel every serverless instance has its own counters).
   A real deployment would keep the counters in Redis or PostgreSQL.
 - **Sessions are not revocable.** A deactivated user keeps a valid cookie until it expires (8 hours). Fix: re-check the user
   on each request, or keep a session table.

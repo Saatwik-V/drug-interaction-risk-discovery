@@ -20,7 +20,7 @@ echo "Scanning tracked files for secrets..."
 # 1. tracked env files
 while IFS= read -r f; do
   case "$f" in .env.example) ;; *) report "tracked env/key file: $f" ;; esac
-done < <(git ls-files | grep -E '(^|/)\.env(\..*)?$|\.pem$|\.key$|id_rsa|\.p12$|\.pfx$' || true)
+done < <(git ls-files | grep -E '(^|/)\.env(\..*)?$|(^|/)deploy\.env(\..*)?$|\.env\.local$|\.pem$|\.key$|id_rsa|\.p12$|\.pfx$' || true)
 
 FILES=$(git ls-files | grep -v -E '\.(png|jpg|jpeg|gif|pdf|ico|woff2?|webm|mp4)$|^package-lock\.json$|^scripts/check-no-secrets\.sh$' || true)
 
