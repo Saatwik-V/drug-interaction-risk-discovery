@@ -109,7 +109,7 @@ jobs:
         run: set -a; . ./.env.local; set +a; npm run test:e2e
       - name: Public demo tests (caps, banner, throttling, admin-only boundary, browser)
         run: set -a; . ./.env.local; set +a; npm run test:demo
-      - name: v2 API and data tests (real Neo4j: documented chains, hypotheses, neighbourhoods; demo administrator)
+      - name: v2 API and data tests (real Neo4j, documented chains, hypotheses, neighbourhoods, demo administrator)
         run: set -a; . ./.env.local; set +a; npm run test:v2
       - name: Compatibility with the pre-v2 databases (what is live before the reseed)
         run: set -a; . ./.env.local; set +a; npm run test:legacy
