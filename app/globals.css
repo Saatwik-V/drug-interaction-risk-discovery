@@ -17,11 +17,19 @@
   --bone: #e8edf2;
   --fog: #9aabbd;
   --mist: #8497ab;
-  --major: #ff6b5f;
-  --moderate: #f0b13c;
-  --minor: #62a8ff;
+  /* Severity: lines and markers use the product's hues; text uses the -ink tints so it stays AA on dark panels */
+  --major: #ef4444;
+  --moderate: #f59e0b;
+  --minor: #3b82f6;
+  --major-ink: #ff6b5f;
+  --moderate-ink: #f0b13c;
+  --minor-ink: #62a8ff;
   --enzyme: #b49cff;
-  --ok: #4cc38a;
+  --ok: #10b981;
+  /* Brand accents: indigo marks what you can act on, cyan marks the graph database */
+  --indigo: #6366f1;
+  --indigo-tint: #a5b4fc;
+  --cyan: #06b6d4;
 
   /* Legacy token names (used by pages not yet rewritten) mapped onto the palette */
   --bg-main: var(--ward);
@@ -44,14 +52,14 @@
   --accent-cyan: #c9d6e3;
   --accent-cyan-bg: rgba(232, 237, 242, 0.08);
   --sev-major: var(--major);
-  --sev-major-bg: rgba(255, 107, 95, 0.12);
-  --sev-major-border: rgba(255, 107, 95, 0.4);
+  --sev-major-bg: rgba(239, 68, 68, 0.14);
+  --sev-major-border: rgba(239, 68, 68, 0.5);
   --sev-moderate: var(--moderate);
-  --sev-moderate-bg: rgba(240, 177, 60, 0.12);
-  --sev-moderate-border: rgba(240, 177, 60, 0.4);
+  --sev-moderate-bg: rgba(245, 158, 11, 0.13);
+  --sev-moderate-border: rgba(245, 158, 11, 0.45);
   --sev-minor: var(--minor);
-  --sev-minor-bg: rgba(98, 168, 255, 0.12);
-  --sev-minor-border: rgba(98, 168, 255, 0.4);
+  --sev-minor-bg: rgba(59, 130, 246, 0.14);
+  --sev-minor-border: rgba(59, 130, 246, 0.5);
   --sev-safe: var(--ok);
   --sev-safe-bg: rgba(76, 195, 138, 0.12);
   --sev-safe-border: rgba(76, 195, 138, 0.38);
@@ -99,7 +107,7 @@ a.btn, .nav-link, .brand, .menu-item, .tab, .no-underline { text-decoration: non
 /* Focus: a bone ring with a ward gap, visible on every surface */
 :focus { outline: none; }
 :focus-visible {
-  outline: 2px solid var(--bone);
+  outline: 2px solid var(--indigo-tint);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -148,8 +156,8 @@ canvas:focus-visible { outline-offset: -3px; border-radius: 0; }
 .btn-secondary:hover:not(:disabled) { background: #26374b; border-color: var(--border-medium); color: var(--bone); }
 .btn-ghost { background: transparent; color: var(--fog); border-color: transparent; }
 .btn-ghost:hover:not(:disabled) { color: var(--bone); background: rgba(154, 171, 189, 0.1); }
-.btn-danger { background: transparent; color: #ff9b92; border-color: rgba(255, 107, 95, 0.4); }
-.btn-danger:hover:not(:disabled) { background: rgba(255, 107, 95, 0.12); }
+.btn-danger { background: transparent; color: #ff9b92; border-color: rgba(239, 68, 68, 0.5); }
+.btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.14); }
 .btn-sm { padding: 6px 11px; font-size: 0.82rem; }
 .btn-lg { padding: 12px 22px; font-size: 0.98rem; }
 .btn:disabled { opacity: 0.5; }
@@ -201,9 +209,9 @@ select.input-field option, .form-select option { background: var(--chart); color
 }
 .sev-md { font-size: 0.8rem; padding: 3px 10px; }
 .sev-sm { font-size: 0.72rem; padding: 2px 8px; }
-.sev-major { color: var(--major); background: var(--sev-major-bg); border-color: var(--sev-major-border); }
-.sev-moderate { color: var(--moderate); background: var(--sev-moderate-bg); border-color: var(--sev-moderate-border); }
-.sev-minor { color: var(--minor); background: var(--sev-minor-bg); border-color: var(--sev-minor-border); }
+.sev-major { color: var(--major-ink); background: var(--sev-major-bg); border-color: var(--sev-major-border); }
+.sev-moderate { color: var(--moderate-ink); background: var(--sev-moderate-bg); border-color: var(--sev-moderate-border); }
+.sev-minor { color: var(--minor-ink); background: var(--sev-minor-bg); border-color: var(--sev-minor-border); }
 .sev-unknown { color: var(--fog); background: rgba(154, 171, 189, 0.1); border-color: var(--border-medium); }
 .sev-safe { color: #7ddba9; background: var(--sev-safe-bg); border-color: var(--sev-safe-border); }
 .tag { display: inline-block; font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-medium); color: var(--fog); }

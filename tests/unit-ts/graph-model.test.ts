@@ -122,3 +122,10 @@ test('an enzyme hypothesis is drawn through the enzyme, dashed, and never counte
   const noHyp = findingsAtHop(m, 3, 'graph', { severities: new Set(['Major', 'Moderate', 'Minor']), showDocumented: true, showHypotheses: false });
   assert.ok(noHyp.every((f) => f.kind !== 'hypothesis'));
 });
+
+import { evidenceLabel } from '../../lib/ui/graph/severity';
+test('evidence labels credit only DDInter', () => {
+  assert.equal(evidenceLabel('DDInter+MecDDI'), 'DDInter');
+  assert.equal(evidenceLabel('DDInter'), 'DDInter');
+  assert.equal(evidenceLabel(null), 'DDInter');
+});

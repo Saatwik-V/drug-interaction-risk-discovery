@@ -26,11 +26,13 @@ interface Props {
   pulseEdgeIds?: string[];
   /** Bumps whenever the pulse should be (re)played. */
   pulseToken?: number;
+  /** Real server-side timings of the last screening, when the server reports them. */
+  timings?: { postgresMs: number; neo4jMs: number; totalMs: number };
 }
 
 const HOP_WORDS: Record<number, string> = { 1: 'direct pairs only', 2: 'one bridge', 3: 'two bridges' };
 
-export default function HopGraph({ model, patientName, drugIds, maxHopSearched, graphStatus, pulseEdgeIds, pulseToken }: Props) {
+export default function HopGraph({ model, patientName, drugIds, maxHopSearched, graphStatus, pulseEdgeIds, pulseToken, timings }: Props) {
   const counts = useMemo(() => countModel(model), [model]);
   // The graph opens on its own: one hop, then two, then three, so the first thing a visitor sees is it growing.
   // Any touch on the panel cancels the sequence and leaves the graph where the visitor put it.
@@ -384,7 +386,7 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
         )}
         {tab === 'query' && (
           <div role="tabpanel" id="panel-query" aria-labelledby="tab-query" className="panel-body">
-            <QueryPanel hop={hop} mode={mode} drugIds={drugIds} />
+            <QueryPanel hop={hop} mode={mode} drugIds={drugIds} timings={timings} />
           </div>
         )}
       </aside>
@@ -551,7 +553,7 @@ function NodeDetail({ node, model, pinned, onPin, onPickEdge }: { node: VNode; m
   );
 }
 
-function QueryPanel({ hop, mode, drugIds }: { hop: number; mode: ViewMode; drugIds: number[] }) {
+function QueryPanel({ hop, mode, drugIds, timings }: { hop: number; mode: ViewMode; drugIds: number[]; timings?: Props['timings'] }) {
   const [open, setOpen] = useState(true);
   const ids = `[${drugIds.join(', ')}]`;
   const sql = `-- what a pairwise lookup runs (PostgreSQL)\nSELECT dp.pair_id, da.canonical_name AS drug_a, db.canonical_name AS drug_b,\n       COALESCE(ds.severity_level, 'Unknown') AS severity\nFROM ddi_pairs dp\nJOIN drugs da ON da.drug_id = dp.drug_a_id\nJOIN drugs db ON db.drug_id = dp.drug_b_id\nLEFT JOIN ddi_severities ds ON ds.pair_id = dp.pair_id\nWHERE dp.drug_a_id = ANY(ARRAY${ids}) AND dp.drug_b_id = ANY(ARRAY${ids});`;
@@ -562,8 +564,13 @@ function QueryPanel({ hop, mode, drugIds }: { hop: number; mode: ViewMode; drugI
       <button type="button" className="disclose" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <ChevronDown size={14} className={open ? 'rot' : ''} /> {mode === 'pairwise' ? 'Pairwise lookup (SQL)' : `Hop ${hop} traversal (Cypher)`}
       </button>
+      <p className="small muted" data-testid="query-timings">
+        {timings
+          ? <>Last screening on the server: {timings.postgresMs} ms in PostgreSQL, {timings.neo4jMs} ms in Neo4j, {timings.totalMs} ms in all.</>
+          : 'This server does not report query timings, so none are shown.'}
+      </p>
       {open && (
-        <div className="code-block" data-testid="query-code">
+        <div className={`code-block${mode === 'graph' && hop > 1 ? ' code-cypher' : ''}`} data-testid="query-code">
           <code>{mode === 'pairwise' ? sql : hop === 1 ? sql : cypher}</code>
         </div>
       )}

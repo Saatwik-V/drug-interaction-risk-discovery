@@ -91,7 +91,7 @@ function LoginContent() {
             </>
           ) : (
             <p className="login-lede">
-              {loaded ? <>Use the clinician or admin account created by <code className="mono">npm run db:seed-users</code>.</> : 'Checking whether this is the public demo.'}
+              {loaded ? <>Use a clinician or admin account for this server.</> : 'Checking whether this is the public demo.'}
             </p>
           )}
         </section>

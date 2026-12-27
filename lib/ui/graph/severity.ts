@@ -3,9 +3,9 @@ import type { Severity } from '@/lib/contracts/v2';
 export const SEVERITY_ORDER: Severity[] = ['Major', 'Moderate', 'Minor'];
 
 export const SEVERITY_COLOR: Record<Severity | 'Unknown', string> = {
-  Major: '#ff6b5f',
-  Moderate: '#f0b13c',
-  Minor: '#62a8ff',
+  Major: '#ef4444',
+  Moderate: '#f59e0b',
+  Minor: '#3b82f6',
   Unknown: '#9aabbd',
 };
 
@@ -38,4 +38,11 @@ export function worst(list: Array<string | null | undefined>): Severity | 'Unkno
   let best: Severity | 'Unknown' = 'Unknown';
   for (const s of list) if (severityRank(s) > severityRank(best)) best = normalizeSeverity(s);
   return best;
+}
+
+/** Source label for display. Only DDInter (severity) is credited; a combined label from an older server never implies another dataset. */
+export function evidenceLabel(raw: string | null | undefined): string {
+  const t = (raw ?? '').trim();
+  if (!t) return 'DDInter';
+  return t.replace(/\s*\+\s*MecDDI/gi, '').replace(/MecDDI/gi, 'DDInter') || 'DDInter';
 }

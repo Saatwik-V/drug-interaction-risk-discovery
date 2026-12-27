@@ -362,6 +362,7 @@ export default function PatientPage() {
             graphStatus={assessment.graph_status}
             pulseEdgeIds={pulse.ids}
             pulseToken={pulse.token}
+            timings={assessment.timings}
           />
           {screening && <div className="stage-busy" role="status">Re-screening in PostgreSQL and Neo4j</div>}
         </div>

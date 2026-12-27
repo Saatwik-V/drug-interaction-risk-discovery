@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { dotFor, useSystemStatus } from '@/lib/ui/use-status';
 import TraceRequest from '@/components/system/TraceRequest';
-import evidence from '@/lib/ui/generated/evidence.json';
+import evidenceFile from '@/lib/ui/generated/evidence.json';
+import { api } from '@/lib/ui/api';
+import type { QualityResponse } from '@/lib/contracts/v2';
 
 const REPO = 'https://github.com/Saatwik-V/drug-interaction-risk-discovery';
 
@@ -35,6 +37,19 @@ const SECURITY = [
 export default function SystemView({ signedIn }: { signedIn: boolean }) {
   const { status, error } = useSystemStatus(30_000);
   const [open, setOpen] = useState<BoxId>('app');
+  const [quality, setQuality] = useState<QualityResponse | null>(null);
+  useEffect(() => {
+    const ac = new AbortController();
+    api.quality(ac.signal).then(setQuality).catch(() => undefined); // older servers have no /api/system/quality: the recorded file is used instead
+    return () => ac.abort();
+  }, []);
+  const evidence = useMemo(() => {
+    if (quality?.suites?.length) {
+      const suites = quality.suites.map((x) => ({ name: x.label, command: x.command, passed: x.passed ?? 0, total: x.total ?? x.passed ?? 0 }));
+      return { recordedAt: quality.recordedAt, total: suites.reduce((n, x) => n + x.passed, 0), suites };
+    }
+    return evidenceFile as { recordedAt: string | null; total: number; suites: Array<{ name: string; command: string; passed: number; total?: number }> };
+  }, [quality]);
   const svc = (id: BoxId) => (INFO[id].match ? status?.services.find((s) => INFO[id].match!.test(s.name)) : undefined);
   const commit = status?.app.commit;
   const repo = status?.app.repoUrl ?? REPO;
@@ -71,6 +86,14 @@ export default function SystemView({ signedIn }: { signedIn: boolean }) {
           </p>
         </div>
       </div>
+
+      <dl className="facts" data-testid="deploy-facts" aria-label="Deployment facts">
+        <div><dt>Commit</dt><dd>{commit ? <a className="mono" href={status?.app.commitUrl ?? `${repo}/commit/${commit}`} target="_blank" rel="noreferrer noopener">{commit.slice(0, 7)}</a> : 'unknown'}</dd></div>
+        <div><dt>Built</dt><dd>{status?.app.builtAt ? new Date(status.app.builtAt).toLocaleString() : 'unknown'}</dd></div>
+        <div><dt>Region</dt><dd>{status?.app.regionLabel ?? status?.app.region ?? 'unknown'}</dd></div>
+        <div><dt>CI on main</dt><dd>{status?.ci && status.ci.state !== 'unknown' ? (status.ci.url ? <a href={status.ci.url} target="_blank" rel="noreferrer noopener">{status.ci.state}</a> : status.ci.state) : 'unknown'}</dd></div>
+        <div><dt>Source</dt><dd><a href={repo} target="_blank" rel="noreferrer noopener">GitHub</a></dd></div>
+      </dl>
 
       <section className="panel arch" aria-label="Live architecture" data-tour="arch">
         <div className="arch-grid">

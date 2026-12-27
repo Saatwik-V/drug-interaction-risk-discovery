@@ -40,7 +40,7 @@ export default function TwoEngines() {
         </div>
         <div>
           <h3 className="h-sm">Cypher (Neo4j)</h3>
-          <div className="code-block"><code>{cypherFor(depth)}</code></div>
+          <div className="code-block code-cypher"><code>{cypherFor(depth)}</code></div>
         </div>
       </div>
     </section>

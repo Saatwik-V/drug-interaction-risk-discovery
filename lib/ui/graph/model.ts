@@ -6,7 +6,7 @@
 import type { EdgeType, GraphEdge, GraphNode, NeighborhoodResponse, Severity } from '@/lib/contracts/v2';
 import type { Assessment, CandidatePathway, DirectFinding, EnzymeHypothesis } from '@/lib/ui/api';
 import type { Finding, GraphModel, VEdge, VNode, ViewFilters, ViewMode } from './types';
-import { normalizeSeverity, severityRank, worst } from './severity';
+import { evidenceLabel, normalizeSeverity, severityRank, worst } from './severity';
 
 const ENZYME_NAME = /^(CYP\d|UGT\d|P-?gp\b|OATP|SLCO|ABC[A-Z]\d|MAO|NAT\d|SULT|TPMT|DPYD)/i;
 
@@ -97,7 +97,7 @@ export function buildPatientModel(a: Assessment): GraphModel {
       documented: true,
       severity: sev === 'Unknown' ? undefined : sev,
       mechanisms: d.mechanism_categories ? d.mechanism_categories.split(/;\s*/).filter(Boolean) : [],
-      evidence: d.evidence_sources,
+      evidence: evidenceLabel(d.evidence_sources),
     });
     findings.push({
       id: `d${i}`,
@@ -138,7 +138,7 @@ export function buildPatientModel(a: Assessment): GraphModel {
       const step = p.steps?.[k];
       const sev = normalizeSeverity(p.edge_severities[k]);
       const mech = (p.edge_mechanisms[k] ?? []).filter(Boolean);
-      const evidence = p.edge_sources[k];
+      const evidence = p.edge_sources[k] == null ? undefined : evidenceLabel(p.edge_sources[k]);
       const viaName = step?.viaEnzyme;
       const hypothetical = step?.documented === false || (!!viaName && step?.documented !== true);
       if (viaName && hypothetical) {

@@ -10,6 +10,8 @@ import type {
   DrugSearchResponse,
   EdgeType,
   NeighborhoodResponse,
+  QualityResponse,
+  ServiceStatus,
   SystemStatusResponse,
 } from '@/lib/contracts/v2';
 
@@ -231,5 +233,37 @@ export const api = {
   discontinue: (prescriptionId: number) =>
     request<unknown>('/api/prescriptions', { method: 'PUT', body: JSON.stringify({ prescriptionId, action: 'DISCONTINUE' }) }),
 
-  status: (signal?: AbortSignal) => request<SystemStatusResponse>('/api/system/status', { signal }),
+  quality: (signal?: AbortSignal) => request<QualityResponse>('/api/system/quality', { signal }),
+  status: async (signal?: AbortSignal): Promise<SystemStatusResponse> => {
+    try {
+      return await request<SystemStatusResponse>('/api/system/status', { signal });
+    } catch (e) {
+      // A server from before the v2 data work has no /api/system/status: derive an honest, smaller answer from /api/system/health.
+      if (!(e instanceof ApiFailure) || (e.status !== 404 && e.status !== 401)) throw e;
+      return statusFromHealth(await request<HealthBody>('/api/system/health?deep=1', { signal }).catch(() => request<HealthBody>('/api/system/health', { signal })));
+    }
+  },
 };
+
+interface HealthBody {
+  status?: string;
+  services?: Record<string, { status?: string; latencyMs?: number; latency_ms?: number; detail?: Record<string, string | number> }>;
+  timestamp?: string;
+}
+
+/** Maps the older /api/system/health answer onto the v2 status shape. Nothing is invented: unknown fields stay absent. */
+export function statusFromHealth(h: HealthBody, hostname = typeof window === 'undefined' ? '' : window.location.hostname): SystemStatusResponse {
+  const state = (v?: string): ServiceStatus['state'] => (v === 'healthy' ? 'healthy' : v === 'degraded' ? 'degraded' : v === 'down' ? 'down' : 'unconfigured');
+  const entries = Object.entries(h.services ?? {}).filter(([k]) => k === 'postgres' || k === 'neo4j');
+  const services: ServiceStatus[] = [
+    { name: hostname.endsWith('.vercel.app') ? 'Application (Vercel)' : 'Application', state: 'healthy' },
+    ...entries.map(([k, v]) => ({
+      name: k === 'postgres' ? 'PostgreSQL' : 'Neo4j',
+      state: state(v.status),
+      latencyMs: v.latencyMs ?? v.latency_ms,
+      detail: v.detail,
+    })),
+  ];
+  const overall: SystemStatusResponse['overall'] = services.some((x) => x.state === 'down') ? 'down' : services.some((x) => x.state !== 'healthy') ? 'degraded' : 'operational';
+  return { overall, checkedAt: h.timestamp ?? new Date().toISOString(), app: { demoMode: false }, services };
+}
