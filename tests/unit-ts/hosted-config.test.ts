@@ -14,7 +14,7 @@ import {
 } from '../../lib/config/env';
 import { buildPoolConfig } from '../../lib/postgres/client';
 
-const NEON = 'postgresql://app_doctor_user:s3cretvalue@ep-quiet-name-123456-pooler.us-east-2.aws.neon.tech/neondb';
+const NEON = 'postgresql://app_doctor_user:s3cretvalue@ep-quiet-name-123456-pooler.us-east-2.aws.neon.tech/neondb'; // secret-scan: allow (made-up test value)
 const prod = { NODE_ENV: 'production' };
 
 test('isLocalHost: loopback, localhost and dotless service names are local; public names are not', () => {
@@ -48,7 +48,7 @@ test('production accepts a remote URL with sslmode=require (also with other para
   assert.equal(getPostgresUrl('DOCTOR', { ...prod, DOCTOR_DATABASE_URL: NEON + '?sslmode=require' }), NEON + '?sslmode=require');
   const withChannel = NEON + '?channel_binding=require&sslmode=require';
   assert.equal(getPostgresUrl('DOCTOR', { ...prod, DOCTOR_DATABASE_URL: withChannel }), withChannel);
-  const local = 'postgresql://app_doctor_user:abc123@localhost:5432/db';
+  const local = 'postgresql://app_doctor_user:abc123@localhost:5432/db'; // secret-scan: allow (made-up test value)
   assert.equal(getPostgresUrl('DOCTOR', { ...prod, DOCTOR_DATABASE_URL: local }), local);
 });
 
@@ -61,7 +61,7 @@ test('pg turns sslmode=require in the URL into a TLS connection, and no sslmode 
   const parsed = (cfg: ReturnType<typeof buildPoolConfig>) => (new Client(cfg) as unknown as { connectionParameters: { ssl: unknown } }).connectionParameters;
   const tls = parsed(buildPoolConfig('DOCTOR', { DOCTOR_DATABASE_URL: NEON + '?sslmode=require' }));
   assert.ok(tls.ssl, 'ssl should be enabled');
-  const plain = parsed(buildPoolConfig('DOCTOR', { DOCTOR_DATABASE_URL: 'postgresql://u:abc123@localhost:5432/db' }));
+  const plain = parsed(buildPoolConfig('DOCTOR', { DOCTOR_DATABASE_URL: 'postgresql://u:abc123@localhost:5432/db' })); // secret-scan: allow (made-up test value)
   assert.ok(!plain.ssl, 'ssl should be off for localhost');
 });
 

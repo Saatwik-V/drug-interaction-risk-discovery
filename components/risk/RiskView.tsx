@@ -34,6 +34,7 @@ export interface RiskAssessment {
     max_hop_depth_searched: number;
   };
   graph_status?: 'ok' | 'skipped' | 'unavailable';
+  notice?: string;
   direct_findings: RiskDirect[];
   multi_hop_candidates: RiskPathway[];
   scientific_disclaimer: string;
@@ -125,6 +126,11 @@ export default function RiskView({ prescribed, assessment, maxHopDepth }: Props)
               <strong>The graph database is waking up, try again in a minute.</strong> The pathway search did not run, so
               &ldquo;0 candidate pathways&rdquo; means <em>unknown</em>, not <em>none</em>. Documented interactions from
               PostgreSQL are still valid.
+            </div>
+          )}
+          {assessment.notice && (
+            <div className="risk-note" role="status">
+              {assessment.notice}
             </div>
           )}
           {assessment.graph_status === 'skipped' && (

@@ -103,6 +103,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser smoke test
         run: set -a; . ./.env.local; set +a; npm run test:e2e
+      - name: Public demo tests (caps, banner, throttling, admin-only boundary, browser)
+        run: set -a; . ./.env.local; set +a; npm run test:demo
       - name: App log (on failure)
         if: failure()
         run: tail -100 app.log || true

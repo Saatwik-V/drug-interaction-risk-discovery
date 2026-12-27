@@ -3,6 +3,8 @@ import { query } from '@/lib/postgres/client';
 import { requireRole } from '@/lib/auth/session';
 import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
 import { procedureSchema } from '@/lib/validation/schemas';
+import { demoSettings, demoLimitError } from '@/lib/demo/demo-mode';
+import { countAssessmentsForPatient } from '@/lib/postgres/patient-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +27,12 @@ export async function POST(request: NextRequest) {
       return errorResponse('No patient with that name or id exists. Pick a patient from the list.', 404);
     }
     const patientRow = lookup.rows[0];
+
+    // Public demo: this procedure SAVES an assessment, so it respects the per-patient cap.
+    const demo = demoSettings();
+    if (demo && (await countAssessmentsForPatient(patientRow.patient_id)) >= demo.maxAssessmentsPerPatient) {
+      throw demoLimitError('assessments', demo);
+    }
 
     const startTime = Date.now();
     const res = await query(

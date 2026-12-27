@@ -21,7 +21,8 @@
     "check:secrets": "bash scripts/check-no-secrets.sh",
     "fake:neo4j": "tsx tests/support/run-fake-neo4j.ts",
     "test:hardening": "tsx tests/integration/test_hardening.ts",
-    "test:hosted": "tsx tests/integration/test_hosted_readiness.ts"
+    "test:hosted": "tsx tests/integration/test_hosted_readiness.ts",
+    "test:demo": "tsx tests/integration/test_demo_mode.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0",

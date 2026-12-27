@@ -5,7 +5,9 @@ import {
   updatePrescriptionDosage,
   discontinuePrescription,
   deletePrescription,
+  PrescriptionCapacityError,
 } from '@/lib/postgres/prescription-service';
+import { demoSettings, demoLimitError } from '@/lib/demo/demo-mode';
 import { requireRole } from '@/lib/auth/session';
 import { ApiError } from '@/lib/api/errors';
 import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
@@ -28,14 +30,19 @@ export async function POST(request: NextRequest) {
     const user = await requireRole(request, ['DOCTOR', 'ADMIN']);
     const input = await parseBody(request, createPrescriptionSchema);
 
+    const demo = demoSettings();
     try {
-      const prescription = await createPrescription({ ...input, prescribedBy: user.username });
+      const prescription = await createPrescription(
+        { ...input, prescribedBy: user.username },
+        demo?.maxPrescriptionsPerPatient
+      );
       return NextResponse.json(
         { success: true, data: prescription, message: 'Prescription successfully recorded in PostgreSQL.' },
         { status: 201 }
       );
     } catch (err) {
       // Friendly, safe messages for the constraint violations a user can actually cause.
+      if (err instanceof PrescriptionCapacityError && demo) throw demoLimitError('prescriptions', demo);
       const constraint = (err as { constraint?: string }).constraint;
       if (constraint === 'uq_patient_drug_active') {
         throw new ApiError(

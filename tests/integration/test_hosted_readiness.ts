@@ -93,7 +93,7 @@ async function main() {
   }
 
   console.log('\n>>> PostgreSQL unreachable');
-  const dead = 'postgresql://nobody:abc123def456@127.0.0.1:1/none';
+  const dead = 'postgresql://nobody:abc123def456@127.0.0.1:1/none'; // secret-scan: allow (made-up value for a database that does not exist)
   const noPg = await spawnApp(3103, { DATABASE_URL: dead, DOCTOR_DATABASE_URL: dead, ADMIN_DATABASE_URL: dead });
   try {
     const res = await fetch(`${noPg.base}/api/system/health?deep=1`);

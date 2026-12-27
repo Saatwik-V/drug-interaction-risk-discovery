@@ -11,7 +11,7 @@ import { verifySessionToken, SESSION_COOKIE_NAME } from './lib/auth/jwt';
  * first gate, not the only one.
  */
 
-const PUBLIC_API = ['/api/auth/login', '/api/auth/logout', '/api/system/health'];
+const PUBLIC_API = ['/api/auth/login', '/api/auth/logout', '/api/system/health', '/api/demo/info'];
 const PUBLIC_PAGES = ['/', '/login'];
 const STATIC_FILE = /\.(?:png|jpe?g|gif|svg|ico|webp|avif|css|js|map|txt|woff2?|ttf)$/i;
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
