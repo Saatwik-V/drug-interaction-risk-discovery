@@ -109,7 +109,7 @@ files (197,305 mechanism rows), about 419 thousand raw records, reconciled into 
 with 0 invariant violations. The raw CSVs are not in git (licensing), so that run was **not repeated** for this branch;
 what I did re-run is the same pipeline code on a small fixture (see `tests/unit/test_pipeline_end_to_end.py`).
 
-The running demo uses a small seeded graph: 10 drugs, 9 documented interactions, 4 synthetic patients
+The running demo uses a seeded subset of DDInter (CC BY-NC-SA 4.0): 343 drugs, 20,217 documented interactions, 36 synthetic patients (see [08-v2-data-and-api.md](08-v2-data-and-api.md))
 (`database/postgres/03_seed_synthetic.sql`). Patients are synthetic by constraint: the column `is_synthetic` has
 `CHECK (is_synthetic = TRUE)`.
 

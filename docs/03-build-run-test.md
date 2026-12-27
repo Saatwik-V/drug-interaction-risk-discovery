@@ -76,7 +76,7 @@ npm run fake:neo4j        # leave this running in its own terminal; it listens o
 ```bash
 npm run db:setup          # 4 SQL files: schema, constraints+triggers+functions, synthetic patients, roles
 npm run db:seed-users     # admin and dr_sharma, with the passwords from .env.local
-npm run db:seed-neo4j     # expected last line: Neo4j ready: 10 drugs, 9 interaction edges
+npm run db:seed-neo4j     # expected last line: Neo4j ready: 343 drugs, 20217 interaction edges
 ```
 
 `db:setup` **drops and recreates** the tables, so running it again resets the demo data.

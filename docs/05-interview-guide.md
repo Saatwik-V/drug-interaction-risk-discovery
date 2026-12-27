@@ -68,7 +68,7 @@ Goal: you can explain this project, defend its choices, and say honestly what yo
 ### Engineering and testing
 24. **How do you know the tests are meaningful?** `scripts/mutation-sanity.sh` plants 16 bugs one at a time; each makes a test fail. I also ran the browser test with a wrong password to watch it fail.
 25. **Your graph tests ran against a fake Neo4j. Is that a problem?** For the sandbox, yes, and I say so. The fake speaks real Bolt but answers by matching query text, so it cannot prove the Cypher is correct. CI runs the same suites against real Neo4j for that.
-26. **Why does the hero graph show those 10 drugs?** It is the real seeded graph. A unit test parses `02_import.cypher` and fails if the picture differs from it.
+26. **Why does the hero graph show those 10 drugs?** They are the first ten drugs of the real seeded graph, with the Major and Moderate DDInter pairs among them. A unit test compares the picture with the dataset the seed files are generated from and fails if it differs.
 27. **What did the Python tests originally test?** Mostly helper logic written inside the tests. I kept them and added tests that run the real pipeline scripts on a small fixture.
 28. **How would you scale to 219,040 pairs?** Load with `LOAD CSV` into Neo4j (the template is in the Cypher file), keep the 3-hop bound, add `LIMIT`, and measure. The code already limits results to 50. I have not measured it, so I would record the numbers with the script that produced them.
 29. **What would you do with another week?** Revocable sessions, a shared rate-limit store, a role with only CREATEROLE for Studio, a test that compares the PostgreSQL and Neo4j seeds, and a real benchmark.
