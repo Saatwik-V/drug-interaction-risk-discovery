@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CURATED_SOURCE, MECHANISM_CATEGORIES, datasetCounts, loadDataset, validateDataset,
+  datasetCounts, loadDataset, validateDataset,
 } from '../../lib/curated/dataset';
 import { ReferenceGraph } from '../../lib/curated/reference-graph';
 
@@ -16,32 +16,34 @@ test('the curated dataset is internally consistent', () => {
 
 test('the dataset has the intended size and keeps the original ids', () => {
   const c = datasetCounts(ds);
-  assert.ok(c.drugs >= 80 && c.drugs <= 110, `drugs ${c.drugs}`);
+  assert.ok(c.drugs >= 250 && c.drugs <= 400, `drugs ${c.drugs}`);
   assert.ok(c.targets >= 10 && c.targets <= 14, `targets ${c.targets}`);
-  assert.ok(c.pairs >= 250, `pairs ${c.pairs}`);
+  assert.ok(c.pairs >= 5000, `pairs ${c.pairs}`);
   assert.equal(c.patients, 36);
   assert.equal(c.doctors, 4);
   assert.deepEqual(ds.drugs.slice(0, 10).map((d) => d.name), ['warfarin', 'aspirin', 'ibuprofen', 'amiodarone', 'simvastatin', 'clarithromycin', 'metoprolol', 'lisinopril', 'fluoxetine', 'tramadol']);
   assert.deepEqual(ds.patients.slice(0, 4).map((p) => p.fullName), ['Robert Vance', 'Eleanor Wright', 'Marcus Chen', 'Sarah Jenkins']);
-  assert.deepEqual(ds.interactions.filter((p) => p.pairId <= 1009).map((p) => p.pairId), [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009]);
 });
 
-test('provenance: the original nine pairs keep DDInter, everything else says it is a curated educational subset', () => {
+test('provenance: every drug and every pair is DDInter, with its DDInter id; no mechanism data of any kind', () => {
   for (const p of ds.interactions) {
-    if (p.pairId <= 1009) assert.equal(p.source, 'DDInter');
-    else assert.equal(p.source, CURATED_SOURCE);
-    for (const m of p.mechanisms) assert.ok((MECHANISM_CATEGORIES as readonly string[]).includes(m));
-    assert.ok(p.note.length > 20, `pair ${p.pairId} has a note`);
+    assert.equal(p.source, 'DDInter');
+    assert.deepEqual(p.mechanisms, []);
   }
-  assert.ok(ds.mappings.every((m) => m.drugId <= 10), 'no source mapping is invented for the added drugs');
-  assert.ok(ds.drugs.filter((d) => d.origin === 'curated').every((d) => !d.pubchemCid && !d.inchikey && !d.smiles), 'no chemical identifier is invented');
+  assert.equal(ds.mappings.length, ds.drugs.length, 'one DDInter mapping per drug');
+  assert.ok(ds.mappings.every((m) => m.source === 'DDInter' && /^DDInter\d+$/.test(m.sourceDrugId)));
+  const aspirin = ds.mappings.find((m) => m.drugId === 2)!;
+  assert.equal(aspirin.sourceDrugName, 'Acetylsalicylic acid');
+  assert.equal(aspirin.matchMethod, 'COMMON_NAME_ALIAS');
+  // The short educational notes are curated text and are the only non-DDInter text on an edge.
+  assert.ok(ds.interactions.filter((p) => p.note).length >= 10);
 });
 
 test('every pair is a canonical unordered pair with a recognised severity', () => {
   const seen = new Set<string>();
   for (const p of ds.interactions) {
     assert.ok(p.drugA < p.drugB);
-    assert.ok(['Major', 'Moderate', 'Minor'].includes(p.severity));
+    assert.ok(['Major', 'Moderate', 'Minor', 'Unknown'].includes(p.severity));
     const k = `${p.drugA}|${p.drugB}`;
     assert.ok(!seen.has(k), `duplicate ${k}`);
     seen.add(k);
@@ -56,18 +58,19 @@ test('patients: 4-9 prescriptions for the added patients, spread over four docto
   for (const p of ds.patients) byDoctor.set(p.primaryDoctor, (byDoctor.get(p.primaryDoctor) ?? 0) + 1);
   assert.equal(byDoctor.size, 4);
   assert.ok([...byDoctor.values()].every((n) => n >= 6));
-  const clean = ds.patients.filter((p) => graph.documentedChains(p.prescriptions.map((r) => r.drugId)).length === 0
-    && ds.interactions.filter((x) => p.prescriptions.some((r) => r.drugId === x.drugA) && p.prescriptions.some((r) => r.drugId === x.drugB)).length === 0);
+  const clean = ds.patients.filter((p) => graph.documentedChains(p.prescriptions.map((r) => r.drugId)).length === 0 && graph.hypotheses(p.prescriptions.map((r) => r.drugId)).length === 0
+    && ds.interactions.filter((x) => (x.severity === 'Major' || x.severity === 'Moderate') && p.prescriptions.some((r) => r.drugId === x.drugA) && p.prescriptions.some((r) => r.drugId === x.drugB)).length === 0);
   assert.ok(clean.length >= 3, `clean patients ${clean.length}`);
 });
 
-test('the original showcase patients are unchanged: same medicines, same direct counts', () => {
-  const direct = (name: string) => ds.interactions.filter((x) => ids(name).includes(x.drugA) && ids(name).includes(x.drugB)).length;
+test('the original showcase patients keep their medicines; direct counts follow DDInter', () => {
+  const direct = (name: string) => ds.interactions.filter((x) => ids(name).includes(x.drugA) && ids(name).includes(x.drugB));
   assert.deepEqual(patient('Robert Vance').prescriptions.map((r) => r.drug), ['warfarin', 'amiodarone', 'simvastatin']);
-  assert.equal(direct('Robert Vance'), 2);
-  assert.equal(direct('Eleanor Wright'), 1);
-  assert.equal(direct('Marcus Chen'), 1);
-  assert.equal(direct('Sarah Jenkins'), 1);
+  // warfarin/amiodarone and amiodarone/simvastatin are Major in DDInter; this DDInter copy also rates warfarin/simvastatin Minor.
+  assert.deepEqual(direct('Robert Vance').map((x) => x.severity).sort(), ['Major', 'Major', 'Minor']);
+  assert.equal(direct('Eleanor Wright').length, 2);
+  assert.equal(direct('Marcus Chen').length, 2);
+  assert.equal(direct('Sarah Jenkins').length, 1);
   const chains = graph.documentedChains(ids('Robert Vance'));
   assert.equal(chains.length, 1);
   assert.deepEqual(chains[0].nodes, ['warfarin', 'amiodarone', 'simvastatin']);
@@ -87,7 +90,7 @@ test('hypotheses never cover a pair that has a documented interaction, and chain
     const list = p.prescriptions.map((r) => r.drugId);
     for (const h of graph.hypotheses(list)) assert.equal(graph.hasDirect(h.perpetrator_id, h.victim_id), false, `${p.fullName}: ${h.perpetrator_name}/${h.victim_name}`);
     for (const c of graph.documentedChains(list)) {
-      assert.equal(graph.hasDirect(c.drug_a_id, c.drug_b_id), false);
+      assert.equal(graph.hasSignificantDirect(c.drug_a_id, c.drug_b_id), false);
       assert.ok(c.node_ids.every((n) => list.includes(n)), 'every drug on a chain is on the regimen');
       assert.ok(c.edge_severities.every((s) => s === 'Major' || s === 'Moderate'));
     }

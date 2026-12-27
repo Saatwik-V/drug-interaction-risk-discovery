@@ -1,0 +1,20 @@
+[
+  {"drugA": "warfarin", "drugB": "aspirin", "note": "Additive bleeding risk: aspirin impairs platelet function while warfarin lowers clotting factors."},
+  {"drugA": "warfarin", "drugB": "ibuprofen", "note": "NSAIDs add platelet inhibition and gastric injury to warfarin and can raise INR."},
+  {"drugA": "warfarin", "drugB": "amiodarone", "note": "Amiodarone inhibits warfarin metabolism (CYP2C9), so INR rises and the warfarin dose usually needs cutting by a third or more."},
+  {"drugA": "amiodarone", "drugB": "simvastatin", "note": "Amiodarone raises simvastatin exposure (CYP3A4 and transport), increasing the risk of myopathy and rhabdomyolysis. Simvastatin is capped at 20 mg."},
+  {"drugA": "simvastatin", "drugB": "clarithromycin", "note": "Clarithromycin strongly inhibits CYP3A4 and OATP1B1, multiplying simvastatin exposure. The combination is contraindicated."},
+  {"drugA": "aspirin", "drugB": "lisinopril", "note": "NSAID-type effects on renal prostaglandins can blunt the ACE inhibitor and affect kidney function."},
+  {"drugA": "warfarin", "drugB": "fluconazole", "note": "Fluconazole inhibits CYP2C9, which clears the active S-warfarin, so INR rises and bleeding risk goes up."},
+  {"drugA": "warfarin", "drugB": "metronidazole", "note": "Metronidazole inhibits warfarin metabolism and can raise INR markedly."},
+  {"drugA": "clopidogrel", "drugB": "omeprazole", "note": "Omeprazole inhibits CYP2C19, which activates clopidogrel, so platelet inhibition can be reduced."},
+  {"drugA": "citalopram", "drugB": "clarithromycin", "note": "Both prolong the QT interval and clarithromycin also inhibits CYP3A4, so torsades de pointes risk is increased."},
+  {"drugA": "digoxin", "drugB": "clarithromycin", "note": "Clarithromycin inhibits P-glycoprotein, which clears digoxin, so digoxin levels and toxicity risk rise."},
+  {"drugA": "colchicine", "drugB": "clarithromycin", "note": "Clarithromycin inhibits CYP3A4 and P-glycoprotein, raising colchicine exposure and the risk of colchicine toxicity."},
+  {"drugA": "simvastatin", "drugB": "itraconazole", "note": "Itraconazole strongly inhibits CYP3A4, multiplying simvastatin exposure and the risk of myopathy."},
+  {"drugA": "lithium carbonate", "drugB": "ibuprofen", "note": "NSAIDs reduce renal lithium clearance and can raise lithium levels towards toxicity."},
+  {"drugA": "theophylline", "drugB": "ciprofloxacin", "note": "Ciprofloxacin inhibits CYP1A2, which clears theophylline, so theophylline levels and toxicity risk rise."},
+  {"drugA": "methotrexate", "drugB": "trimethoprim", "note": "Trimethoprim is an antifolate and adds to methotrexate bone marrow toxicity."},
+  {"drugA": "lisinopril", "drugB": "potassium chloride", "note": "ACE inhibitors reduce potassium excretion, and added potassium raises the risk of hyperkalemia."},
+  {"drugA": "tacrolimus", "drugB": "clarithromycin", "note": "Clarithromycin inhibits CYP3A4 and P-glycoprotein, raising tacrolimus levels and toxicity risk."}
+]

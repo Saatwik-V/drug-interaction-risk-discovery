@@ -35,7 +35,7 @@ export class GraphStore {
     const d = this.dataset;
     for (const x of d.drugs) {
       this.nodes.set(x.name, {
-        _id: this.nextId++, drug_id: x.id, canonical_name: x.name, pubchem_cid: x.pubchemCid, drug_type: x.type, therapeutic_class: x.class,
+        _id: this.nextId++, drug_id: x.id, canonical_name: x.name, therapeutic_class: x.class,
       });
     }
     const nameOf = new Map(d.drugs.map((x) => [x.id, x.name]));

@@ -24,23 +24,28 @@ const chainRow = (ids: number[], extra: Partial<ChainCypherRow> = {}): ChainCyph
   nodes: ids.map((i) => `d${i}`),
   node_ids: ids.map((i) => I(i)),
   edge_severities: ids.slice(1).map(() => 'Major'),
-  edge_mechanisms: ids.slice(1).map(() => ['Affected intra_extra-hepatic metabolism']),
-  edge_sources: ids.slice(1).map(() => 'DDInter+MecDDI'),
+  edge_mechanisms: ids.slice(1).map(() => []),
+  edge_sources: ids.slice(1).map(() => 'DDInter'),
   edge_notes: ids.slice(1).map((_, i) => `note ${i}`),
   major_edges: I(ids.length - 1),
   ...extra,
 });
 
-test('chain Cypher: on-regimen, Major/Moderate only, no direct pair, ranked, bounded, hop range written as small integers', () => {
-  const q = buildChainCypher(2, 3).replace(/\s+/g, ' ').trim();
-  assert.match(q, /\[:INTERACTS_WITH\*2\.\.3\]/);
-  assert.match(q, /ALL\(n IN nodes\(path\) WHERE n\.drug_id IN \$activeDrugIds\)/);
-  assert.match(q, /rel\.severity_level IN \['Major', 'Moderate'\]/);
-  assert.match(q, /NOT \(d1\)-\[:INTERACTS_WITH\]-\(d2\)/);
-  assert.match(q, /d1\.drug_id < d2\.drug_id/);
-  assert.match(q, /ORDER BY hop_count ASC, major_edges DESC, drug_a_id ASC, drug_b_id ASC LIMIT 400/);
+test('chain Cypher: on-regimen at every step, Major/Moderate only, no direct Major/Moderate pair, ranked, bounded, no variable-length expansion', () => {
+  for (const hops of [2, 3]) {
+    const q = buildChainCypher(hops).replace(/\s+/g, ' ').trim();
+    assert.doesNotMatch(q, /\*\d?\.\./, 'edges are written out, not expanded with *a..b');
+    assert.equal((q.match(/-\[r\d:INTERACTS_WITH\]-/g) ?? []).length, hops);
+    for (let i = 0; i <= hops; i++) assert.ok(q.includes(`n${i}.drug_id IN $activeDrugIds`), `node ${i} is on the regimen`);
+    for (let i = 1; i <= hops; i++) assert.ok(q.includes(`r${i}.severity_level IN ['Major', 'Moderate']`));
+    assert.match(q, new RegExp(`NOT EXISTS \\{ \\(n0\\)-\\[direct:INTERACTS_WITH\\]-\\(n${hops}\\) WHERE direct\\.severity_level IN \\['Major', 'Moderate'\\] \\}`));
+    assert.match(q, new RegExp(`n0\\.drug_id < n${hops}\\.drug_id`));
+    assert.match(q, /ORDER BY major_edges DESC, drug_a_id ASC, drug_b_id ASC LIMIT 400$/);
+    assert.doesNotMatch(q, /\$[a-z]*[Hh]ops?\b/);
+  }
+  assert.equal(buildChainCypher(3).includes('n0 <> n2 AND n1 <> n3'), true);
+  assert.throws(() => buildChainCypher(4), RangeError);
   assert.equal(CHAIN_QUERY_LIMIT, 400);
-  assert.doesNotMatch(q, /\$[a-z]*[Hh]ops?\b/);
 });
 
 test('chain rows: Integer objects become numbers, ids and notes are mapped, old graphs without notes still work', () => {

@@ -13,7 +13,7 @@
  * The rules mirrored from the Cypher:
  *  - documented chains: simple paths of 2..3 INTERACTS_WITH edges between two drugs of the active list,
  *    every drug on the path being on the active list too (a chain through a drug the patient does not
- *    take is not a patient-specific finding), only through Major or Moderate edges, only for pairs WITHOUT a direct documented interaction;
+ *    take is not a patient-specific finding), only through Major or Moderate edges, only for end drugs without a direct Major or Moderate documented pair;
  *    ordered by hop count, then number of Major edges (most first), then drug ids.
  *  - hypotheses: an inhibitor or inducer (strong or moderate, or any transporter perpetrator) of a
  *    target that another active drug depends on as a major substrate, or two known QT-prolonging
@@ -74,12 +74,12 @@ const STRENGTH_RANK: Record<string, number> = { strong: 0, moderate: 1 };
 export class ReferenceGraph {
   private byId = new Map<number, { id: number; name: string; class: string }>();
   private adj = new Map<number, Array<{ other: number; edge: CuratedInteraction }>>();
-  private direct = new Set<string>();
+  private directEdge = new Map<string, CuratedInteraction>();
 
   constructor(private readonly ds: Dataset) {
     for (const d of ds.drugs) this.byId.set(d.id, { id: d.id, name: d.name, class: d.class });
     for (const p of ds.interactions) {
-      this.direct.add(`${p.drugA}|${p.drugB}`);
+      this.directEdge.set(`${p.drugA}|${p.drugB}`, p);
       for (const [x, y] of [[p.drugA, p.drugB], [p.drugB, p.drugA]]) {
         if (!this.adj.has(x)) this.adj.set(x, []);
         this.adj.get(x)!.push({ other: y, edge: p });
@@ -88,7 +88,13 @@ export class ReferenceGraph {
   }
 
   hasDirect(a: number, b: number): boolean {
-    return this.direct.has(a < b ? `${a}|${b}` : `${b}|${a}`);
+    return this.directEdge.has(a < b ? `${a}|${b}` : `${b}|${a}`);
+  }
+
+  /** A direct documented pair rated Major or Moderate: the only kind that makes a chain between the same two drugs redundant. */
+  hasSignificantDirect(a: number, b: number): boolean {
+    const e = this.directEdge.get(a < b ? `${a}|${b}` : `${b}|${a}`);
+    return !!e && (e.severity === 'Major' || e.severity === 'Moderate');
   }
 
   private name(id: number) { return this.byId.get(id)!.name; }
@@ -100,7 +106,7 @@ export class ReferenceGraph {
       if (!this.byId.has(start)) continue;
       const walk = (nodes: number[], edges: CuratedInteraction[]) => {
         const last = nodes[nodes.length - 1];
-        if (edges.length >= minHops && wanted.has(last) && start < last && !this.hasDirect(start, last)) {
+        if (edges.length >= minHops && wanted.has(last) && start < last && !this.hasSignificantDirect(start, last)) {
           rows.push({
             drug_a_id: start,
             drug_a_name: this.name(start),

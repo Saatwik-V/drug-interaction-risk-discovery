@@ -174,12 +174,12 @@ function runQuery(store: GraphStore, rawQuery: string, params: Record<string, un
   }
 
   // Documented chains (buildChainCypher)
-  if (q.includes('[:INTERACTS_WITH*') && q.includes('$activeDrugIds')) {
-    const range = /\*(\d)\.\.(\d)\]/.exec(q);
+  if (q.startsWith('MATCH path = (n0:Drug)') && q.includes('$activeDrugIds')) {
+    const hops = (q.match(/-\[r\d:INTERACTS_WITH\]-/g) ?? []).length;
     const limit = /LIMIT (\d+)$/.exec(q);
-    if (!range || !limit) throw new Error('fake-neo4j: missing hop range or LIMIT');
+    if (!hops || !limit) throw new Error('fake-neo4j: missing hop count or LIMIT');
     const ids = (params.activeDrugIds as number[]).map(Number);
-    const chains = store.reference().documentedChains(ids, Number(range[1]), Number(range[2]), Number(limit[1]));
+    const chains = store.reference().documentedChains(ids, hops, hops, Number(limit[1]));
     return {
       fields: ['drug_a_id', 'drug_a_name', 'drug_b_id', 'drug_b_name', 'hop_count', 'nodes', 'node_ids', 'edge_severities', 'edge_mechanisms', 'edge_sources', 'edge_notes', 'major_edges'],
       rows: chains.map((c) => [c.drug_a_id, c.drug_a_name, c.drug_b_id, c.drug_b_name, c.hop_count, c.nodes, c.node_ids, c.edge_severities, c.edge_mechanisms, c.edge_sources, c.edge_notes, c.major_edges]),

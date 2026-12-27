@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "setup:env": "bash scripts/setup-env.sh",
     "db:setup": "bash scripts/db/setup-postgres.sh",
+    "data:ddinter-subset": "tsx scripts/data/build-ddinter-subset.ts",
     "db:generate": "tsx scripts/db/generate-seed.ts",
     "quality:record": "tsx scripts/quality/record.ts",
     "quality:check": "tsx scripts/quality/record.ts --check",

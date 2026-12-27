@@ -66,32 +66,41 @@ export const MAX_CHAINS_TOTAL = 40;
 export const CHAIN_QUERY_LIMIT = 400;
 
 /**
- * The documented-chain query. Rules, all enforced inside the query:
+ * The documented-chain query for ONE hop count (2 or 3). Rules, all enforced inside the query:
  *  - both end points, and every drug on the way, are on the patient's active list (a chain through a drug the
  *    patient does not take is not a patient-specific finding);
- *  - only Major or Moderate documented pairs are walked (Minor pairs make chains that are noise);
- *  - the two end drugs have no documented direct interaction (a chain between them would only repeat it);
+ *  - only Major or Moderate documented pairs are walked (Minor and unrated pairs make chains that are noise);
+ *  - the two end drugs have no documented direct Major or Moderate interaction (a chain between them would only
+ *    repeat it; a Minor or unrated direct pair does not hide a chain of stronger pairs);
  *  - simple paths only (no drug twice), each unordered pair once (d1 < d2);
  *  - ranked by hop count, then number of Major edges (most first), then drug ids, and bounded by LIMIT.
- * Hop bounds cannot be parameters in Cypher, so they are written into the text after being checked as small integers.
+ * The pattern is written out edge by edge (not as a variable-length *2..3 expansion) so every intermediate drug is
+ * checked against the active list as soon as it is reached: with ~20,000 documented pairs in the graph an
+ * unfiltered expansion would visit millions of paths. Hop counts are small validated integers, never user text.
  */
-export function buildChainCypher(minHops: number, maxHops: number): string {
+export function buildChainCypher(hops: number): string {
+  if (hops !== 2 && hops !== 3) throw new RangeError(`A chain has 2 or 3 hops (got ${hops}).`);
+  const idx = Array.from({ length: hops + 1 }, (_, i) => i);
+  const pattern = idx.map((i) => `(n${i}:Drug)` + (i < hops ? `-[r${i + 1}:INTERACTS_WITH]-` : '')).join('');
+  const last = `n${hops}`;
+  const inActive = idx.map((i) => `n${i}.drug_id IN $activeDrugIds`).join('\n      AND ');
+  const significant = idx.slice(1).map((i) => `r${i}.severity_level IN ['Major', 'Moderate']`).join('\n      AND ');
+  const distinct = hops === 3 ? '\n      AND n0 <> n2 AND n1 <> n3' : '';
+  const majors = idx.slice(1).map((i) => `CASE WHEN r${i}.severity_level = 'Major' THEN 1 ELSE 0 END`).join(' + ');
+  const rels = idx.slice(1).map((i) => `r${i}`).join(', ');
+  const nodes = idx.map((i) => `n${i}`).join(', ');
   return `
-    MATCH path = (d1:Drug)-[:INTERACTS_WITH*${minHops}..${maxHops}]-(d2:Drug)
-    WHERE d1.drug_id IN $activeDrugIds
-      AND d2.drug_id IN $activeDrugIds
-      AND d1.drug_id < d2.drug_id
-      AND ALL(n IN nodes(path) WHERE n.drug_id IN $activeDrugIds)
-      AND ALL(rel IN relationships(path) WHERE rel.severity_level IN ['Major', 'Moderate'])
-      AND ALL(n IN nodes(path) WHERE size([m IN nodes(path) WHERE m = n]) = 1)
-      AND NOT (d1)-[:INTERACTS_WITH]-(d2)
-    WITH path, d1, d2, length(path) AS hop_count,
-         size([rel IN relationships(path) WHERE rel.severity_level = 'Major']) AS major_edges
+    MATCH path = ${pattern}
+    WHERE ${inActive}
+      AND n0.drug_id < ${last}.drug_id${distinct}
+      AND ${significant}
+      AND NOT EXISTS { (n0)-[direct:INTERACTS_WITH]-(${last}) WHERE direct.severity_level IN ['Major', 'Moderate'] }
+    WITH path, n0, ${last} AS dn, ${hops} AS hop_count, ${majors} AS major_edges
     RETURN
-      d1.drug_id AS drug_a_id,
-      d1.canonical_name AS drug_a_name,
-      d2.drug_id AS drug_b_id,
-      d2.canonical_name AS drug_b_name,
+      n0.drug_id AS drug_a_id,
+      n0.canonical_name AS drug_a_name,
+      dn.drug_id AS drug_b_id,
+      dn.canonical_name AS drug_b_name,
       hop_count,
       [n IN nodes(path) | n.canonical_name] AS nodes,
       [n IN nodes(path) | n.drug_id] AS node_ids,
@@ -100,7 +109,7 @@ export function buildChainCypher(minHops: number, maxHops: number): string {
       [rel IN relationships(path) | rel.evidence_sources] AS edge_sources,
       [rel IN relationships(path) | rel.note] AS edge_notes,
       major_edges
-    ORDER BY hop_count ASC, major_edges DESC, drug_a_id ASC, drug_b_id ASC
+    ORDER BY major_edges DESC, drug_a_id ASC, drug_b_id ASC
     LIMIT ${CHAIN_QUERY_LIMIT}
   `;
 }
@@ -193,15 +202,15 @@ export async function findCandidateMultiHopPathways(
   if (activeDrugIds.length < 2) {
     return [];
   }
-  // Cypher cannot take the *a..b range as a parameter, so the bounds are written
-  // into the query text. That is only safe because we insist on small integers.
+  // The hop count is written into the query text (Cypher cannot parameterise it), so it must be a small integer.
   if (!Number.isInteger(minHops) || !Number.isInteger(maxHops) || minHops < 1 || maxHops > 3 || minHops > maxHops) {
     throw new RangeError(`Hop bounds must be integers with 1 <= min <= max <= 3 (got ${minHops}..${maxHops}).`);
   }
   // A one-hop "chain" is just a direct pair, which PostgreSQL reports; chains start at two hops.
-  const rows = await runCypher<ChainCypherRow>(buildChainCypher(Math.max(2, minHops), Math.max(2, maxHops)), {
-    activeDrugIds,
-  });
+  const rows: ChainCypherRow[] = [];
+  for (let hops = Math.max(2, minHops); hops <= maxHops; hops++) {
+    rows.push(...(await runCypher<ChainCypherRow>(buildChainCypher(hops), { activeDrugIds })));
+  }
   return selectChains(rows.map(mapChainRow)).map(({ major_edges: _major, ...rest }) => rest);
 }
 

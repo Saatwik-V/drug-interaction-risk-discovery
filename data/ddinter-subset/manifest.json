@@ -1,0 +1,67 @@
+{
+  "dataset": "DDInter demo subset",
+  "source": "DDInter, http://ddinter.scbdd.com",
+  "citation": "Xiong G, et al. DDInter: an online drug-drug interaction database towards improving clinical decision-making and patient safety. Nucleic Acids Research 50(D1):D1200-D1207, 2022.",
+  "licence": "CC BY-NC-SA 4.0 (see NOTICE.md and LICENSE.md in this directory)",
+  "selectionRule": "Generic-name roster in scripts/data/subset-selection.ts; every DDInter pair with both drugs in the roster is kept with its DDInter severity.",
+  "severityRule": "DDInter level as published (Major, Moderate, Minor, Unknown). Unknown is shown as \"unrated\". Nothing invented.",
+  "counts": {
+    "drugs": 343,
+    "pairs": 20217,
+    "severity": {
+      "Major": 1298,
+      "Moderate": 6529,
+      "Minor": 706,
+      "Unknown": 11684
+    },
+    "ddinterDrugsSeen": 1939,
+    "ddinterUnorderedPairsSeen": 160235
+  },
+  "rosterNamesNotInDdinter": [],
+  "rawInputs": [
+    {
+      "file": "ddinter_downloads_code_A.csv",
+      "rows": 56367,
+      "sha256": "a22ca451d2b755ca2331886f7e00540c86f555f9f55704a59a19c691251f52e0"
+    },
+    {
+      "file": "ddinter_downloads_code_B.csv",
+      "rows": 15140,
+      "sha256": "76de5115a55587f0e822e1096b684fd3ddde058fbefcbb19896df58820ace130"
+    },
+    {
+      "file": "ddinter_downloads_code_D.csv",
+      "rows": 25681,
+      "sha256": "c0627ec39965dbe27829e4934cd20d71eb079f4e373287678737bba9423a306a"
+    },
+    {
+      "file": "ddinter_downloads_code_H.csv",
+      "rows": 11727,
+      "sha256": "f0f925f0ba1ee68c4668d3e7a6732719b34623b22a0f5d017f9090e59f63c88e"
+    },
+    {
+      "file": "ddinter_downloads_code_L.csv",
+      "rows": 65389,
+      "sha256": "f54f4486cc00344f8c86508c31c2ca3fad6d1d37ec3af5bcf609b4bbda5507ef"
+    },
+    {
+      "file": "ddinter_downloads_code_P.csv",
+      "rows": 5492,
+      "sha256": "83f8c0edb20d09ef29b8500b48f9623e208379525688ade9e70a7df2d8749d55"
+    },
+    {
+      "file": "ddinter_downloads_code_R.csv",
+      "rows": 30563,
+      "sha256": "1c39c3d4a6e41659b7a988538d7f363867592abc6f41a815de8746f6e2150574"
+    },
+    {
+      "file": "ddinter_downloads_code_V.csv",
+      "rows": 12024,
+      "sha256": "353973fb300453946aea95733e8fb52338e4b59426d2ce6ca318363d4f84f10a"
+    }
+  ],
+  "derived": {
+    "drugs.json": "5097f43801bc2d1db8f485dc4a6e3130ccf36a8ea453672d03d21e4f6a2f4297",
+    "pairs.json": "26b5505d81f854e36f8357259eed756cbcac154639f734eac66a5c468c0ac7e8"
+  }
+}

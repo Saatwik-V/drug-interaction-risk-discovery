@@ -14,8 +14,8 @@
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import path from 'path';
 import {
-  CURATED_DATASET_TAG,
-  CURATED_SOURCE,
+  CURATED_KNOWLEDGE_LABEL,
+  DDINTER_CITATION,
   ORIGINAL_SOURCE,
   datasetCounts,
   drugUid,
@@ -34,7 +34,8 @@ const sql = (v: string | null | undefined): string => (v === null || v === undef
 /** A double-quoted Cypher string literal (JSON string syntax is valid Cypher string syntax). */
 const cy = (v: string): string => JSON.stringify(v);
 
-const isOriginalPair = (pairId: number) => pairId >= 1001 && pairId <= 1009;
+/** Pairs per Cypher statement: keeps every statement a few hundred KB so one request is never huge. */
+export const PAIR_CHUNK = 2500;
 
 function banner(kind: 'sql' | 'cypher', title: string, d: Dataset): string[] {
   const c = datasetCounts(d);
@@ -43,14 +44,15 @@ function banner(kind: 'sql' | 'cypher', title: string, d: Dataset): string[] {
   return [
     rule,
     `${p}${title}`,
-    `${p}GENERATED FILE: do not edit by hand. Source of truth: data/curated/*.json`,
+    `${p}GENERATED FILE: do not edit by hand. Source of truth: data/ddinter-subset/*.json and data/curated/*.json`,
     `${p}Regenerate with: npm run db:generate   (CI runs: npm run db:generate -- --check)`,
     `${p}Patient-Specific Multi-Hop Drug Interaction Risk Discovery, PES University DBMS Level 3`,
     `${p}`,
     `${p}Contents: ${c.drugs} drugs, ${c.pairs} documented pairs, ${c.targets} enzymes/transporters,`,
     `${p}${c.roleEdges} drug-to-target roles, ${c.patients} synthetic patients, ${c.prescriptions} prescriptions.`,
-    `${p}The first nine pairs keep their DDInter source. Every other pair is labelled`,
-    `${p}"${CURATED_SOURCE}".`,
+    `${p}Drugs, pairs and severities: a subset of DDInter (CC BY-NC-SA 4.0), see data/ddinter-subset/NOTICE.md.`,
+    `${p}${DDINTER_CITATION}`,
+    `${p}Non-commercial educational use only. Enzyme/transporter roles: ${CURATED_KNOWLEDGE_LABEL}.`,
     `${p}Patients are synthetic. Educational prototype, not medical advice.`,
     rule,
     '',
@@ -62,16 +64,16 @@ export function generatePostgresSeed(d: Dataset): string {
   const section = (n: number, title: string) => L.push('-- ' + '-'.repeat(78), `-- ${n}. ${title}`, '-- ' + '-'.repeat(78));
 
   const drugs = [...d.drugs].sort((a, b) => a.id - b.id);
-  section(1, 'DRUGS (10 original + curated educational additions)');
-  L.push('INSERT INTO drugs (drug_id, canonical_name, pubchem_cid, inchikey, smiles, drug_type, therapeutic_class) VALUES');
+  section(1, 'DRUGS (DDInter subset; class labels are plain general-knowledge names written for the demo)');
+  L.push('INSERT INTO drugs (drug_id, canonical_name, therapeutic_class) VALUES');
   L.push(
     drugs
-      .map((x) => `(${x.id}, ${sql(x.name)}, ${sql(x.pubchemCid)}, ${sql(x.inchikey)}, ${sql(x.smiles)}, ${sql(x.type)}, ${sql(x.class)})`)
+      .map((x) => `(${x.id}, ${sql(x.name)}, ${sql(x.class)})`)
       .join(',\n') + ';'
   );
   L.push('', "SELECT setval('drugs_drug_id_seq', (SELECT MAX(drug_id) FROM drugs));", '');
 
-  section(2, 'DRUG SOURCE MAPPINGS (provenance links for the original ten drugs only)');
+  section(2, 'DRUG SOURCE MAPPINGS (the DDInter id and name of every drug)');
   L.push('INSERT INTO drug_source_mappings (drug_id, source_name, source_drug_id, source_drug_name, match_method) VALUES');
   L.push(
     [...d.mappings]
@@ -84,30 +86,20 @@ export function generatePostgresSeed(d: Dataset): string {
   const pairs = [...d.interactions].sort((a, b) => a.pairId - b.pairId);
   section(3, 'DOCUMENTED DDI PAIRS (canonical unordered pairs, drug_a_id < drug_b_id)');
   L.push('INSERT INTO ddi_pairs (pair_id, drug_a_id, drug_b_id, note) VALUES');
-  L.push(pairs.map((p) => `(${p.pairId}, ${p.drugA}, ${p.drugB}, ${sql(p.note)})`).join(',\n') + ';');
+  L.push(pairs.map((p) => `(${p.pairId}, ${p.drugA}, ${p.drugB}, ${sql(p.note || null)})`).join(',\n') + ';');
   L.push('', "SELECT setval('ddi_pairs_pair_id_seq', (SELECT MAX(pair_id) FROM ddi_pairs));", '');
 
-  section(4, 'SEVERITIES (DDInter for the original nine, curated educational subset for the rest)');
+  section(4, 'SEVERITIES (DDInter levels as published; Unknown means unrated, never guessed)');
   L.push('INSERT INTO ddi_severities (pair_id, severity_level, source_dataset, source_atc_codes) VALUES');
   L.push(
     pairs
-      .map((p) => `(${p.pairId}, ${sql(p.severity)}, ${sql(isOriginalPair(p.pairId) ? 'DDInter' : CURATED_DATASET_TAG)}, ${sql(p.atcCodes)})`)
+      .map((p) => `(${p.pairId}, ${sql(p.severity)}, ${sql(p.source)}, ${sql(p.atcCodes)})`)
       .join(',\n') + ';'
   );
   L.push('');
 
-  section(5, 'MECHANISMS (none: see the note below)');
-  const mech: string[] = [];
-  for (const p of pairs) {
-    for (const m of [...p.mechanisms].sort()) mech.push(`(${p.pairId}, ${sql(m)}, ${sql(isOriginalPair(p.pairId) ? 'MecDDI' : CURATED_DATASET_TAG)})`);
-  }
-  if (mech.length) {
-    L.push('INSERT INTO ddi_mechanisms (pair_id, mechanism_category, source_dataset) VALUES');
-    L.push(mech.join(',\n') + ';');
-  } else {
-    L.push('-- No mechanism categories are loaded: the only source of them (MecDDI) may not be redistributed.');
-  }
-  L.push('');
+  section(5, 'MECHANISMS (none)');
+  L.push('-- No mechanism categories are loaded: the only source of them (MecDDI) may not be redistributed.', '');
 
   const patients = [...d.patients].sort((a, b) => a.patientId - b.patientId);
   section(6, `SYNTHETIC PATIENTS (${patients.length}, spread across ${d.accounts.filter((a) => a.role === 'DOCTOR').length} demo doctors)`);
@@ -153,8 +145,7 @@ export function generateNeo4jImport(d: Dataset): string {
   L.push(
     drugs
       .map((x) => {
-        const parts = [`id: ${x.id}`, `uid: ${cy(drugUid(x.id))}`, `name: ${cy(x.name)}`, `type: ${cy(x.type)}`, `class: ${cy(x.class)}`];
-        if (x.pubchemCid) parts.push(`pubchem: ${cy(x.pubchemCid)}`);
+        const parts = [`id: ${x.id}`, `uid: ${cy(drugUid(x.id))}`, `name: ${cy(x.name)}`, `class: ${cy(x.class)}`];
         return `  {${parts.join(', ')}}`;
       })
       .join(',\n')
@@ -162,7 +153,7 @@ export function generateNeo4jImport(d: Dataset): string {
   L.push(']', 'AS d', 'MERGE (drug:Drug {drug_id: d.id})');
   L.push(
     'ON CREATE SET drug.created_at = datetime()',
-    'SET drug.uid = d.uid, drug.canonical_name = d.name, drug.drug_type = d.type, drug.therapeutic_class = d.class, drug.pubchem_cid = d.pubchem;',
+    'SET drug.uid = d.uid, drug.canonical_name = d.name, drug.therapeutic_class = d.class;',
     ''
   );
 
@@ -183,28 +174,28 @@ export function generateNeo4jImport(d: Dataset): string {
   L.push(']', 'AS e', 'MERGE (n:Effect {effect_id: e.id})', 'SET n.uid = e.uid, n.name = e.name, n.description = e.description;', '');
 
   const pairs = [...d.interactions].sort((a, b) => a.pairId - b.pairId);
-  part('Part D: Documented interaction pairs (severity, mechanism categories, one-line note, source)');
-  L.push('UNWIND [');
-  L.push(
-    pairs
-      .map(
-        (p) =>
-          `  {a: ${p.drugA}, b: ${p.drugB}, pair_id: ${p.pairId}, severity: ${cy(p.severity)}, mechanisms: [${[...p.mechanisms]
-            .sort()
-            .map(cy)
-            .join(', ')}], source: ${cy(p.source)}, note: ${cy(p.note)}}`
-      )
-      .join(',\n')
-  );
-  L.push(']', 'AS rel', 'MATCH (d1:Drug {drug_id: rel.a})', 'MATCH (d2:Drug {drug_id: rel.b})', 'MERGE (d1)-[r:INTERACTS_WITH]-(d2)');
-  L.push(
-    'ON CREATE SET r.created_at = datetime()',
-    'SET r.pair_id = rel.pair_id, r.severity_level = rel.severity, r.mechanism_categories = rel.mechanisms,',
-    '    r.evidence_sources = rel.source, r.note = rel.note;',
-    ''
-  );
+  part(`Part D: Documented interaction pairs from DDInter (${PAIR_CHUNK} per statement; severity, ATC letters, source, optional curated note)`);
+  for (let i = 0; i < pairs.length; i += PAIR_CHUNK) {
+    L.push('UNWIND [');
+    L.push(
+      pairs
+        .slice(i, i + PAIR_CHUNK)
+        .map((p) => {
+          const note = p.note ? `, note: ${cy(p.note)}` : '';
+          return `  {a: ${p.drugA}, b: ${p.drugB}, pair_id: ${p.pairId}, severity: ${cy(p.severity)}, atc: ${cy(p.atcCodes ?? '')}${note}}`;
+        })
+        .join(',\n')
+    );
+    L.push(']', 'AS rel', 'MATCH (d1:Drug {drug_id: rel.a})', 'MATCH (d2:Drug {drug_id: rel.b})', 'MERGE (d1)-[r:INTERACTS_WITH]-(d2)');
+    L.push(
+      'ON CREATE SET r.created_at = datetime()',
+      `SET r.pair_id = rel.pair_id, r.severity_level = rel.severity, r.source_atc_codes = rel.atc,`,
+      `    r.evidence_sources = ${cy(ORIGINAL_SOURCE)}, r.note = rel.note;`,
+      ''
+    );
+  }
 
-  part('Part E: Drug-to-enzyme and drug-to-transporter roles (standard pharmacology reference tables)');
+  part(`Part E: Drug-to-enzyme and drug-to-transporter roles (${CURATED_KNOWLEDGE_LABEL}; NOT from DDInter)`);
   const roles = [...d.roles].sort((a, b) => a.drugId - b.drugId || a.target.localeCompare(b.target));
   const statementFor = (role: 'INHIBITS' | 'INDUCES' | 'SUBSTRATE_OF', setClause: string, fields: (r: (typeof roles)[number]) => string[]) => {
     const rows = roles.filter((r) => r.role === role);

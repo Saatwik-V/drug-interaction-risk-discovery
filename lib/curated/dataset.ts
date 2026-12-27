@@ -1,54 +1,49 @@
 /**
- * The curated dataset: the single source of truth for everything the demo databases contain.
+ * The demo dataset: the single source of truth for everything the demo databases contain.
  *
- *   data/curated/*.json  --(scripts/db/generate-seed.ts)-->  database/postgres/03_seed_synthetic.sql
- *                                                              database/neo4j/02_import.cypher
+ *   data/ddinter-subset/*.json   drugs and documented pairs derived from DDInter (CC BY-NC-SA 4.0)
+ *   data/curated/*.json          synthetic patients/doctors, a small enzyme layer, short educational notes
+ *        --(scripts/db/generate-seed.ts)-->  database/postgres/03_seed_synthetic.sql
+ *                                            database/neo4j/02_import.cypher
  *
  * Nothing else is edited by hand when the data changes: edit the JSON, run `npm run db:generate`,
- * commit the three files together. `npm run db:generate -- --check` (and CI) fails when the generated
- * files are stale.
+ * commit the files together. `npm run db:generate -- --check` (and CI) fails when the generated files
+ * are stale. The DDInter subset itself is rebuilt from the raw download files by a maintainer
+ * (`npm run data:ddinter-subset`, see data/ddinter-subset/NOTICE.md); CI never needs the raw files.
  *
  * The same loader feeds the pure TypeScript reference traversal (lib/curated/reference-graph.ts), the
  * API's list of demo accounts and the test-only fake Neo4j, so none of them can drift from the seed.
- * Provenance is part of the data: the original nine pairs keep their DDInter/MecDDI source; every pair
- * added later is labelled as a curated educational subset. Patients are synthetic.
+ *
+ * Provenance: every drug and every interaction edge comes from DDInter and says so. Severity is DDInter's
+ * own level (Major, Moderate, Minor, Unknown; Unknown is shown as "unrated"). The enzyme and transporter
+ * layer is curated general pharmacology knowledge, NOT from DDInter, and is labelled that way. Patients
+ * are synthetic. Nothing here comes from MecDDI.
  */
-import drugsJson from '../../data/curated/drugs.json';
-import mappingsJson from '../../data/curated/drug-source-mappings.json';
+import ddinterDrugsJson from '../../data/ddinter-subset/drugs.json';
+import ddinterPairsJson from '../../data/ddinter-subset/pairs.json';
+import notesJson from '../../data/curated/pair-notes.json';
 import targetsJson from '../../data/curated/targets.json';
 import rolesJson from '../../data/curated/roles.json';
-import interactionsJson from '../../data/curated/interactions.json';
 import patientsJson from '../../data/curated/patients.json';
 import accountsJson from '../../data/curated/accounts.json';
 
 export const ORIGINAL_SOURCE = 'DDInter';
-export const CURATED_SOURCE = 'Curated educational subset (standard pharmacology references)';
-/** Short form stored in PostgreSQL (source_dataset is VARCHAR(50)); the app expands it to CURATED_SOURCE. */
-export const CURATED_DATASET_TAG = 'Curated educational subset';
+/** Label for the enzyme/transporter layer and the short educational notes: knowledge written for this demo. */
+export const CURATED_KNOWLEDGE_LABEL = 'Curated pharmacology knowledge (not from DDInter)';
+export const DDINTER_CITATION =
+  'Xiong G, et al. DDInter: an online drug-drug interaction database towards improving clinical decision-making and patient safety. Nucleic Acids Research 50(D1):D1200-D1207, 2022. CC BY-NC-SA 4.0.';
 
-/** The MecDDI categories the PostgreSQL CHECK constraint allows (ck_mechanism_category). */
-export const MECHANISM_CATEGORIES = [
-  'Affected cellular transport',
-  'Affected excretion pathways',
-  'Affected gastrointestinal absorption',
-  'Affected intra_extra-hepatic metabolism',
-  'Affected organization distribution',
-  'Pharmacodynamic additive effects',
-  'Pharmacodynamic antagonistic effects',
-] as const;
-
-export type Severity = 'Major' | 'Moderate' | 'Minor';
+export type Severity = 'Major' | 'Moderate' | 'Minor' | 'Unknown';
 export type RoleKind = 'SUBSTRATE_OF' | 'INHIBITS' | 'INDUCES' | 'PROLONGS_QT';
 
 export interface CuratedDrug {
   id: number;
   name: string;
+  /** Plain class label written for the demo (general knowledge, not a DDInter field). */
   class: string;
-  type: string;
   origin: 'original' | 'curated';
-  pubchemCid?: string;
-  inchikey?: string;
-  smiles?: string;
+  ddinterId: string;
+  ddinterName: string;
 }
 export interface SourceMapping { drugId: number; source: 'DDInter'; sourceDrugId: string; sourceDrugName: string; matchMethod: string }
 export interface CuratedTarget { id: string; kind: 'enzyme' | 'transporter' | 'effect'; name: string; description: string }
@@ -69,7 +64,9 @@ export interface CuratedInteraction {
   drugAName: string;
   drugBName: string;
   severity: Severity;
+  /** Always empty: mechanism categories come from MecDDI, which may not be redistributed. */
   mechanisms: string[];
+  /** One plain sentence written for the demo (curated, not from DDInter). Empty when there is none. */
   note: string;
   source: string;
   atcCodes?: string;
@@ -98,13 +95,44 @@ export interface Dataset {
   accounts: CuratedAccount[];
 }
 
+const ORIGINAL_TEN_NAMES = ['warfarin', 'aspirin', 'ibuprofen', 'amiodarone', 'simvastatin', 'clarithromycin', 'metoprolol', 'lisinopril', 'fluoxetine', 'tramadol'];
+
+interface SubsetDrugRow { id: number; name: string; ddinterId: string; ddinterName: string; class: string }
+interface PairNote { drugA: string; drugB: string; note: string }
+
 export function loadDataset(): Dataset {
+  const rows = ddinterDrugsJson as SubsetDrugRow[];
+  const drugs: CuratedDrug[] = rows.map((r) => ({ ...r, origin: r.id <= 10 ? 'original' : 'curated' }));
+  const nameById = new Map(drugs.map((x) => [x.id, x.name]));
+  const notes = new Map((notesJson as PairNote[]).map((n) => [[n.drugA, n.drugB].sort().join('|'), n.note]));
+  const interactions: CuratedInteraction[] = (ddinterPairsJson as [number, number, Severity, string][]).map(([a, b, severity, atc], i) => {
+    const an = nameById.get(a) ?? '';
+    const bn = nameById.get(b) ?? '';
+    return {
+      pairId: i + 1,
+      drugA: a,
+      drugB: b,
+      drugAName: an,
+      drugBName: bn,
+      severity,
+      mechanisms: [],
+      note: notes.get([an, bn].sort().join('|')) ?? '',
+      source: ORIGINAL_SOURCE,
+      atcCodes: atc,
+    };
+  });
   return {
-    drugs: drugsJson as CuratedDrug[],
-    mappings: mappingsJson as SourceMapping[],
+    drugs,
+    mappings: drugs.map((x) => ({
+      drugId: x.id,
+      source: 'DDInter' as const,
+      sourceDrugId: x.ddinterId,
+      sourceDrugName: x.ddinterName,
+      matchMethod: x.ddinterName.toLowerCase() === x.name ? 'EXACT_NORMALIZED_NAME' : 'COMMON_NAME_ALIAS',
+    })),
     targets: targetsJson as CuratedTarget[],
     roles: rolesJson as CuratedRole[],
-    interactions: interactionsJson as CuratedInteraction[],
+    interactions,
     patients: patientsJson as CuratedPatient[],
     accounts: accountsJson as CuratedAccount[],
   };
@@ -115,7 +143,7 @@ export const drugUid = (id: number) => `drug:${id}`;
 export const targetUid = (t: Pick<CuratedTarget, 'id' | 'kind'>) => `${t.kind}:${t.id}`;
 
 export function evidenceLabel(source: string): string {
-  return source === CURATED_DATASET_TAG ? CURATED_SOURCE : source;
+  return source;
 }
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
@@ -134,11 +162,12 @@ export function validateDataset(d: Dataset): string[] {
     names.add(x.name);
     if (x.name !== x.name.toLowerCase()) err(`drug name must be lower case: ${x.name}`);
     if (!x.class) err(`drug ${x.name} has no class`);
+    if (!/^DDInter\d+$/.test(x.ddinterId) || !x.ddinterName) err(`drug ${x.name} needs its DDInter id and name`);
     if (/[^\x20-\x7e]/.test(x.name + x.class)) err(`drug ${x.name} has non-ASCII text`);
   }
-  for (let i = 1; i <= 10; i++) if (drugById.get(i)?.origin !== 'original') err(`drug id ${i} must be one of the original ten`);
+  ORIGINAL_TEN_NAMES.forEach((n, i) => { if (drugById.get(i + 1)?.name !== n) err(`drug id ${i + 1} must be ${n} (the original ten keep ids 1-10)`); });
 
-  for (const m of d.mappings) if (!drugById.has(m.drugId) || drugById.get(m.drugId)!.origin !== 'original') err(`source mapping for non-original drug ${m.drugId}`);
+  if (d.mappings.length !== d.drugs.length) err('every drug needs exactly one DDInter source mapping');
 
   const targets = new Map(d.targets.map((t) => [t.id, t]));
   if (targets.size !== d.targets.length) err('duplicate target id');
@@ -155,14 +184,11 @@ export function validateDataset(d: Dataset): string[] {
     keys.add(k);
     if (pairIds.has(p.pairId)) err(`duplicate pair id ${p.pairId}`);
     pairIds.add(p.pairId);
-    if (!['Major', 'Moderate', 'Minor'].includes(p.severity)) err(`pair ${p.pairId} has severity ${p.severity}`);
-    for (const m of p.mechanisms) if (!(MECHANISM_CATEGORIES as readonly string[]).includes(m)) err(`pair ${p.pairId} has unknown mechanism "${m}"`);
-    if (!p.note || /[^\x20-\x7e]/.test(p.note) || /;\s*$/.test(p.note) || /[\\"]/.test(p.note)) err(`pair ${p.pairId} note must be plain ASCII text without quotes, backslashes or a trailing semicolon`);
-    const original = p.pairId >= 1001 && p.pairId <= 1009;
-    if (original && p.source !== ORIGINAL_SOURCE) err(`original pair ${p.pairId} must keep source ${ORIGINAL_SOURCE}`);
-    if (!original && p.source !== CURATED_SOURCE) err(`pair ${p.pairId} must be labelled "${CURATED_SOURCE}"`);
+    if (!['Major', 'Moderate', 'Minor', 'Unknown'].includes(p.severity)) err(`pair ${p.pairId} has severity ${p.severity}`);
+    if (p.mechanisms.length) err(`pair ${p.pairId}: mechanism categories are not allowed (MecDDI cannot be redistributed)`);
+    if (/[^\x20-\x7e]/.test(p.note) || /;\s*$/.test(p.note) || /[\\"]/.test(p.note)) err(`pair ${p.pairId} note must be plain ASCII text without quotes, backslashes or a trailing semicolon`);
+    if (p.source !== ORIGINAL_SOURCE) err(`pair ${p.pairId} must have source ${ORIGINAL_SOURCE}`);
   }
-  if (d.interactions.filter((p) => p.pairId >= 1001 && p.pairId <= 1009).length !== 9) err('the nine original pairs 1001-1009 must all be present');
 
   const roleKeys = new Set<string>();
   for (const r of d.roles) {
