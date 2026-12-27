@@ -1,0 +1,63 @@
+name: Keep-alive
+
+# Why this exists: a free Neo4j Aura instance pauses after 72 hours without use (and is deleted
+# if it stays paused for 30 days). A daily request to the deep health check runs a small query on
+# both databases, which keeps the graph database in use. Neon's free compute scales to zero after
+# 5 minutes of inactivity and wakes on the next connection, so it needs nothing from this job.
+#
+# Set the repository VARIABLE (not a secret) LIVE_URL, for example https://my-app.vercel.app
+# (Settings > Secrets and variables > Actions > Variables). While it is unset this job does nothing.
+
+on:
+  schedule:
+    - cron: '23 5 * * *'   # every day at 05:23 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    name: Ping the deep health check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the deployment
+        env:
+          LIVE_URL: ${{ vars.LIVE_URL }}
+        run: |
+          set -uo pipefail
+          if [ -z "${LIVE_URL// }" ]; then
+            echo "::notice title=Keep-alive skipped::The repository variable LIVE_URL is not set, so there is nothing to ping. Set it to the https URL of the deployment."
+            exit 0
+          fi
+          case "$LIVE_URL" in
+            https://*) ;;
+            *) echo "::error title=Keep-alive::LIVE_URL must start with https://"; exit 1 ;;
+          esac
+
+          url="${LIVE_URL%/}/api/system/health?deep=1"
+          body="$(mktemp)"
+          # A paused or cold deployment can need a while: allow 90 s per try and retry twice.
+          code="$(curl -sS --max-time 90 --retry 2 --retry-delay 15 --retry-all-errors \
+                    -H 'Accept: application/json' -o "$body" -w '%{http_code}' "$url")"
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "::error title=Keep-alive failed::curl could not reach $url (exit code $rc)."
+            exit 1
+          fi
+
+          # The deep check contains no secrets, so it is safe to show.
+          echo "HTTP $code"
+          jq -c '{status, postgres: .services.postgres.status, neo4j: .services.neo4j.status, neo4j_latency_ms: .services.neo4j.latencyMs}' "$body" || cat "$body"
+
+          if [ "$code" != "200" ]; then
+            echo "::error title=Keep-alive failed::The deep health check answered HTTP $code (PostgreSQL is probably down)."
+            exit 1
+          fi
+          status="$(jq -r '.status // empty' "$body")"
+          neo="$(jq -r '.services.neo4j.status // empty' "$body")"
+          if [ "$status" != "operational" ] || [ "$neo" != "healthy" ]; then
+            echo "::error title=Keep-alive failed::Status is '$status' and Neo4j is '$neo'. If the Aura instance is paused, open https://console.neo4j.io and resume it; see docs/07-deployment.md."
+            exit 1
+          fi
+          echo "Both databases answered."

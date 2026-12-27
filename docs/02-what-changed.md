@@ -169,6 +169,27 @@ Full write-up: [06-nextjs-16-upgrade.md](06-nextjs-16-upgrade.md).
 
 Result: the same 198 checks pass (69 + 15 + 30 + 26 + 50 + 8), the mutation sanity run still catches 10 of 10 bugs, and screenshots of the old and new builds match.
 
+## 15. Free live demo preparation - PRs #9, #10 and the deployment PR
+
+Full guide: [07-deployment.md](07-deployment.md). Nothing is deployed yet; this prepares and tests everything that can be tested without the real services.
+
+| Change | Where | Why |
+|---|---|---|
+| TLS required for remote databases in production; small pools on Vercel; one retry of failed connects; statement and query timeouts; explicit Neo4j driver timeouts; optional `NEO4J_DATABASE` | `lib/config/env.ts`, `lib/postgres/client.ts`, `lib/postgres/retry.ts`, `lib/neo4j/client.ts` | Neon needs TLS and wakes from scale-to-zero; serverless instances each open their own pools; a paused Aura instance must fail in seconds |
+| `/api/system/health?deep=1` | `app/api/system/health/route.ts`, `lib/system/health.ts` | one call that checks all three PostgreSQL logins and the graph, with latency and counts, and no secrets; 200 unless PostgreSQL is down |
+| "Graph database is waking up" state: HTTP 503 `GRAPH_UNAVAILABLE`, a panel in DBMS Studio, a clearer note in risk discovery | `lib/neo4j/errors.ts`, `components/ui/GraphWaking.tsx` | a paused free Neo4j must not look like a crash |
+| `DEMO_MODE`: `demo_doctor`, a "Try the demo" box, a banner, caps with HTTP 409 messages, no per-username lockout for the public account only | `lib/demo/demo-mode.ts`, `app/login/page.tsx`, `components/DemoBanner.tsx`, patient/prescription services | a public demo that visitors cannot fill or lock out, with the admin account kept private |
+| `npm run deploy:bootstrap` | `scripts/deploy/*`, `scripts/db/accounts.ts`, `scripts/db/neo4j-seed.ts` | builds both hosted databases and writes the Vercel variables to a git-ignored file, without `psql`; idempotent; never prints a secret |
+| A marker comment in `05_roles_rbac.sql` | `database/postgres/05_roles_rbac.sql` | tells the bootstrap where the psql-only part ends |
+| Daily keep-alive | `.github/workflows/keepalive.yml` | Aura Free pauses after 72 hours idle |
+| New tests: 55 unit, `test:hosted` (27), `test:demo` (49), `test:bootstrap` (36); 5 new mutation-sanity bugs; the open-redirect mutation pointed at `safe-redirect.ts` (it had been silently skipped, so the "11 of 11" claim was really 10 of 10) | `tests/`, `scripts/mutation-sanity.sh` | every new behaviour has a test that fails when it is broken |
+| `.gitignore` and the secret scan now cover `deploy.env.local` | `.gitignore`, `scripts/check-no-secrets.sh` | the file holds the production secrets |
+
+One mistake worth knowing about: the secret scan only reads files git tracks, and I ran it before `git add`, so PR #9 merged with made-up test connection strings that the scan flags,
+and CI on `main` went red until PR #10 marked them. The scan now runs after staging in my shipping routine.
+
+Result: 365 automated checks (124 + 15 + 30 + 26 + 50 + 27 + 8 + 49 + 36), the mutation sanity run catches 16 of 16.
+
 ---
 
 ## Resume claims: which ones I could re-check

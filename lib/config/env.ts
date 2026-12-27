@@ -26,6 +26,9 @@ export class ConfigError extends Error {
 
 const PLACEHOLDER = /change[-_ ]?me|your[-_ ]|example|placeholder|^$/i;
 
+/** Same pattern, exported for scripts that generate secrets and must never produce one that requireEnv would refuse. */
+export const PLACEHOLDER_PATTERN = PLACEHOLDER;
+
 /** Read a required variable; throws ConfigError if unset, empty or still a placeholder. */
 export function requireEnv(name: string, env: Record<string, string | undefined> = process.env): string {
   const value = env[name];
@@ -165,6 +168,8 @@ export interface Neo4jConfig {
   uri: string;
   username: string;
   password: string;
+  /** Optional. Leave unset to use the server's default database (Aura Free: "neo4j"). */
+  database?: string;
 }
 
 const NEO4J_SCHEMES = ['bolt', 'bolt+s', 'bolt+ssc', 'neo4j', 'neo4j+s', 'neo4j+ssc'];
@@ -188,6 +193,7 @@ export function getNeo4jConfig(env: Record<string, string | undefined> = process
     uri,
     username: requireEnv('NEO4J_USERNAME', env),
     password: requireEnv('NEO4J_PASSWORD', env),
+    ...(env.NEO4J_DATABASE?.trim() ? { database: env.NEO4J_DATABASE.trim() } : {}),
   };
 }
 

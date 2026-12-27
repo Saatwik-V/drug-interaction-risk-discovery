@@ -17,4 +17,7 @@ run python      "^(Ran|OK|FAILED)"                npm run --silent test:python
 run integration "PASSED|passed|FAILED|failed"     npm run --silent test:integration
 run auth        "PASSED|passed|FAILED|failed"     npm run --silent test:auth
 run hardening   "PASSED|passed|FAILED|failed"     npm run --silent test:hardening
+run hosted      "PASSED|passed|FAILED|failed"     npm run --silent test:hosted
 run e2e         "passed|failed"                   npm run --silent test:e2e
+run demo        "PASSED|FAILED|failed"            npm run --silent test:demo
+run bootstrap   "PASSED|FAILED|failed"            npm run --silent test:bootstrap
