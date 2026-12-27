@@ -9,7 +9,7 @@ import { RateLimiter } from '../../lib/security/rate-limit';
 import { loadQuality, validateQuality, SUITES, type QualityFile } from '../../lib/system/quality';
 import { datasetCounts, loadDataset } from '../../lib/curated/dataset';
 
-const OWNER_URL = 'postgresql://neondb_owner:S3cretPassw0rd@ep-cool-sun-123456-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require';
+const OWNER_URL = 'postgresql://neondb_owner:S3cretPassw0rd@ep-cool-sun-123456-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require';  // secret-scan: allow (made-up test value)
 const AURA_URI = 'neo4j+s://a1b2c3d4.databases.neo4j.io';
 
 const deps = (over: Partial<StatusDeps> = {}): StatusDeps => ({

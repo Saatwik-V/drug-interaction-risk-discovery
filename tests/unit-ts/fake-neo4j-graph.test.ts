@@ -106,6 +106,12 @@ test('hypotheses: a shared enzyme with no documented pair is reported as a hypot
   assert.deepEqual(await findEnzymeHypotheses([8]), []);
 });
 
+test('chains: hop bounds are validated before any query is built', async () => {
+  await assert.rejects(findCandidateMultiHopPathways([1, 4, 5], 2, 4), /Hop bounds/);
+  await assert.rejects(findCandidateMultiHopPathways([1, 4, 5], 3, 2), /Hop bounds/);
+  await assert.rejects(findCandidateMultiHopPathways([1, 4, 5], 0, 3), /Hop bounds/);
+});
+
 test('neighbourhood: one drug, one hop, then deeper, bounded and truncated honestly', async () => {
   const one = await getNeighborhood([4], 1, 300); // amiodarone
   assert.equal(one.centers[0], 'drug:4');
