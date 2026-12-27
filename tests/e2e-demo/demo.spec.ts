@@ -10,13 +10,17 @@ test.describe('public demo', () => {
     await expect(page.getByTestId('demo-banner')).toHaveText('Public demo with synthetic data. Not medical advice.');
     const box = page.getByTestId('demo-box');
     await expect(box).toBeVisible();
-    await expect(box.getByText('Try the demo')).toBeVisible();
+    // v2 login: the demo box is a chooser of one-click accounts under this heading (it was a single "Try the demo" box)
+    await expect(page.getByRole('heading', { name: 'Choose who to sign in as' })).toBeVisible();
     await expect(box).toContainText('demo_doctor');
     await expect(box).toContainText(PASSWORD!);
 
-    // The admin account is never offered.
-    await expect(page.getByRole('button', { name: /admin/i })).toHaveCount(0);
-    await expect(page.locator('body')).not.toContainText(/SEED_ADMIN|admin account/i);
+    // The admin account is offered only when the server publishes a read-only demo admin in /api/demo/accounts (v2).
+    // A server that does not publish one (the v1 demo) must never show it.
+    const v2 = await page.request.get('/api/demo/accounts');
+    const offersAdmin = v2.ok() && JSON.stringify(await v2.json()).includes('"ADMIN"');
+    await expect(page.getByTestId('enter-admin')).toHaveCount(offersAdmin ? 1 : 0);
+    await expect(page.locator('body')).not.toContainText(/SEED_ADMIN/i);
 
     await page.getByTestId('demo-fill').click();
     await expect(page.getByLabel('Username')).toHaveValue('demo_doctor');
