@@ -220,7 +220,7 @@ async function main() {
     const gr = (await (await api(D, adm, '/api/admin/grants')).json()).data;
     const rxRow = gr.tables.find((t: { table: string }) => t.table === 'prescriptions');
     const patRow = gr.tables.find((t: { table: string }) => t.table === 'patients');
-    check(rxRow.role_doctor.includes('DELETE') && !patRow.role_doctor.includes('DELETE') && patRow.role_admin.includes('DELETE') && gr.members.some((m: { role: string; member: string }) => m.role === 'role_doctor' && m.member === 'app_doctor_user'), 'live grants come from the PostgreSQL catalog');
+    check(!rxRow.role_doctor.includes('DELETE') && rxRow.role_admin.includes('DELETE') && !patRow.role_doctor.includes('DELETE') && patRow.role_admin.includes('DELETE') && gr.members.some((m: { role: string; member: string }) => m.role === 'role_doctor' && m.member === 'app_doctor_user'), 'live grants come from the PostgreSQL catalog');
     const met = (await (await api(D, adm, '/api/admin/metrics')).json()).data;
     check(met.postgres.patients >= 36 && met.postgres.drugs === ds.drugs.length && met.postgres.databaseSizeBytes > 0 && met.graph.drugs === ds.drugs.length && met.demo.enabled === true, 'metrics: row counts, database size, graph counts, demo caps');
     const metDown = await api(down.base, (await login(down.base, 'demo_admin', demoPassword, '203.0.113.71')).cookie, '/api/admin/metrics');

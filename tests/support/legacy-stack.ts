@@ -32,31 +32,56 @@ function withDatabase(url: string, database: string): string {
   return u.toString();
 }
 
-export async function startLegacyStack(accountPasswords: { admin: string; demo: string }): Promise<LegacyStack> {
+export interface LegacyDatabase {
+  databaseName: string;
+  ownerUrl: string;
+  drop: () => Promise<void>;
+}
+
+/**
+ * Creates a new database next to the app's own and loads the pre-v2 fixtures into it (schema, constraints, functions,
+ * 10 drugs, 9 pairs, 4 patients, the two role groups and logins). No application accounts yet.
+ */
+export async function createLegacyDatabase(): Promise<LegacyDatabase> {
   const ownerUrl = requireEnv('DATABASE_URL');
   const databaseName = `rx_legacy_${crypto.randomBytes(4).toString('hex')}`;
-  const root = new Pool({ connectionString: ownerUrl });
+  const root = new Pool({ connectionString: ownerUrl, max: 1 });
   root.on('error', () => {}); // a pool may be told its connection was terminated while the database is dropped
-  await root.query(`CREATE DATABASE ${databaseName}`);
-  const u = new URL(ownerUrl);
-  const psqlEnv = {
-    ...process.env,
-    PGHOST: u.hostname, PGPORT: u.port || '5432', PGUSER: decodeURIComponent(u.username), PGPASSWORD: decodeURIComponent(u.password), PGDATABASE: databaseName,
+  const drop = async () => {
+    await root.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`).catch(() => {});
+    await root.end().catch(() => {});
   };
+  try {
+    await root.query(`CREATE DATABASE ${databaseName}`);
+    const u = new URL(ownerUrl);
+    const psqlEnv = {
+      ...process.env,
+      PGHOST: u.hostname, PGPORT: u.port || '5432', PGUSER: decodeURIComponent(u.username), PGPASSWORD: decodeURIComponent(u.password), PGDATABASE: databaseName,
+    };
+    for (const f of FILES) {
+      const r = spawnSync('psql', ['-q', '-o', '/dev/null', '-v', 'ON_ERROR_STOP=1', '-f', path.join(FIXTURES, f)], { env: psqlEnv, encoding: 'utf8' });
+      if (r.status !== 0) throw new Error(`legacy fixture ${f} failed: ${r.stderr.slice(0, 500)}`);
+    }
+    return { databaseName, ownerUrl: withDatabase(ownerUrl, databaseName), drop };
+  } catch (err) {
+    await drop();
+    throw err;
+  }
+}
+
+export async function startLegacyStack(accountPasswords: { admin: string; demo: string }): Promise<LegacyStack> {
+  const ownerUrl = requireEnv('DATABASE_URL');
+  const db = await createLegacyDatabase();
+  const databaseName = db.databaseName;
   let owner: Pool | undefined;
   let fake: Awaited<ReturnType<typeof startFakeNeo4j>> | undefined;
   const cleanup = async () => {
     await fake?.close().catch(() => {});
     await owner?.end().catch(() => {});
-    await root.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`).catch(() => {});
-    await root.end().catch(() => {});
+    await db.drop();
   };
   try {
-    for (const f of FILES) {
-      const r = spawnSync('psql', ['-q', '-o', '/dev/null', '-v', 'ON_ERROR_STOP=1', '-f', path.join(FIXTURES, f)], { env: psqlEnv, encoding: 'utf8' });
-      if (r.status !== 0) throw new Error(`legacy fixture ${f} failed: ${r.stderr.slice(0, 500)}`);
-    }
-    owner = new Pool({ connectionString: withDatabase(ownerUrl, databaseName) });
+    owner = new Pool({ connectionString: db.ownerUrl });
     owner.on('error', () => {});
     const run = (sql: string, params: unknown[]) => owner!.query(sql, params);
     await upsertAccount(run, { ...ADMIN_ACCOUNT, password: accountPasswords.admin });

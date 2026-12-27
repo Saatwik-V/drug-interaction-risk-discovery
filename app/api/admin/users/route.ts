@@ -65,9 +65,6 @@ export async function DELETE(request: NextRequest) {
     if (!/^[a-z][a-z0-9_]{2,31}$/.test(username)) {
       return errorResponse('Missing or invalid username parameter.', 400);
     }
-    if (isReservedRoleName(username) || username === session.username.toLowerCase()) {
-      return errorResponse(`Refusing to delete protected account '${username}'.`, 400);
-    }
 
     await blockForDemoAdmin(session, {
       action: 'delete a database user',
@@ -76,6 +73,10 @@ export async function DELETE(request: NextRequest) {
         'A real administrator removes both tiers: the PostgreSQL login role (with everything it owns) and the application profile row.',
       wouldRun: [`DROP OWNED BY ${username};`, `DROP USER ${username};`, `DELETE FROM user_accounts WHERE LOWER(username) = '${username}';`],
     });
+
+    if (isReservedRoleName(username) || username === session.username.toLowerCase()) {
+      return errorResponse(`Refusing to delete protected account '${username}'.`, 400);
+    }
 
     const existing = await getAllUsers();
     const target = existing.find((u) => u.username.toLowerCase() === username);
