@@ -6,6 +6,8 @@ import VerifyOnDisk from '@/components/ui/VerifyOnDisk';
 import InteractionGraphViewer from '@/components/graph/InteractionGraphViewer';
 import { useToast } from '@/components/ui/Toast';
 import { errorMessage } from '@/lib/ui/error-message';
+import GraphWaking from '@/components/ui/GraphWaking';
+import { isGraphWakingResponse } from '@/lib/ui/graph-unavailable';
 
 function generateDemoUsername(): string {
   const suffix = Math.floor(1000 + Math.random() * 9000);
@@ -142,6 +144,8 @@ export default function DbmsStudioPage() {
   const [graphMutationLoading, setGraphMutationLoading] = useState(false);
   const [graphOverview, setGraphOverview] = useState<any | null>(null);
   const [graphOverviewLoading, setGraphOverviewLoading] = useState(false);
+  const [graphWaking, setGraphWaking] = useState(false);
+  const [starNetworkWaking, setStarNetworkWaking] = useState(false);
   const [showFullGraph, setShowFullGraph] = useState(false);
 
   // Initial Load for Active Tab
@@ -240,6 +244,7 @@ export default function DbmsStudioPage() {
     try {
       const res = await fetch('/api/neo4j/graph-rud?action=overview');
       const data = await res.json();
+      setGraphWaking(isGraphWakingResponse(res, data));
       if (data.success) setGraphOverview(data.overview);
     } finally {
       setGraphOverviewLoading(false);
@@ -251,6 +256,7 @@ export default function DbmsStudioPage() {
     try {
       const res = await fetch(`/api/neo4j/graph-rud?drug=${encodeURIComponent(drugName)}`);
       const data = await res.json();
+      setStarNetworkWaking(isGraphWakingResponse(res, data));
       setStarNetwork(data.success ? data.starNetwork : null);
     } finally {
       setStarNetworkLoading(false);
@@ -1942,6 +1948,8 @@ EXECUTE FUNCTION fn_prescription_stamp_end_date();`}
 
             {graphOverviewLoading ? (
               <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: 16 }}>Querying Neo4j…</div>
+            ) : graphWaking ? (
+              <GraphWaking onRetry={loadGraphOverview} busy={graphOverviewLoading} />
             ) : graphOverview ? (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginTop: 18 }}>
                 <div>
@@ -2177,6 +2185,8 @@ EXECUTE FUNCTION fn_prescription_stamp_end_date();`}
 
                 {starNetworkLoading ? (
                   <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Querying Neo4j…</div>
+                ) : starNetworkWaking ? (
+                  <GraphWaking onRetry={() => loadStarNetwork(starNetworkDrug)} busy={starNetworkLoading} />
                 ) : starNetwork ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div style={{ fontWeight: 700, color: '#f8fafc' }}>{starNetwork.center.name}</div>

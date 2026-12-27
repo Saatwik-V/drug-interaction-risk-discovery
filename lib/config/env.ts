@@ -78,7 +78,87 @@ export function getPostgresUrl(role: DbRole, env: Record<string, string | undefi
   if (!/^postgres(ql)?:\/\//.test(url)) {
     throw new ConfigError(`${name} must be a postgresql:// URL.`);
   }
+  if (env.NODE_ENV === 'production') assertPostgresTls(name, url);
   return url;
+}
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * True for hosts that are on this machine or a private network: localhost, loopback,
+ * and dotless names such as a Docker Compose service ("postgres"). A hosted database
+ * (Neon, Aura, RDS ...) always has a dotted public name.
+ */
+export function isLocalHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+  return h === 'localhost' || h === '::1' || /^127\./.test(h) || !h.includes('.');
+}
+
+/** Hostname of a connection URL, or '' when it cannot be parsed. Never returns credentials. */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url.replace(/^postgres(ql)?:/, 'http:').replace(/^(neo4j|bolt)(\+s|\+ssc)?:/, 'http:')).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * In production, a PostgreSQL URL that points at a remote host must ask for TLS.
+ * Without it the password and every query would cross the internet in clear text.
+ * Hosted providers such as Neon refuse non-TLS connections anyway; this turns a vague
+ * connection error into a message that says what to add.
+ */
+export function assertPostgresTls(variable: string, url: string): void {
+  const host = hostOf(url);
+  if (host === '' || isLocalHost(host)) return;
+  const mode = /[?&]sslmode=([^&]+)/i.exec(url)?.[1]?.toLowerCase();
+  const tlsModes = ['require', 'verify-ca', 'verify-full'];
+  if (!((mode && tlsModes.includes(mode)) || /[?&]ssl=true(&|$)/i.test(url))) {
+    throw new ConfigError(
+      `${variable} points at a remote database but does not ask for TLS. Add "?sslmode=require" to the end of the URL.`
+    );
+  }
+}
+
+export interface PoolSettings {
+  max: number;
+  idleTimeoutMillis: number;
+  connectionTimeoutMillis: number;
+  statementTimeoutMillis: number;
+}
+
+function intFrom(env: Env, name: string, fallback: number, min: number, max: number): number {
+  const raw = env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw new ConfigError(`${name} must be a whole number between ${min} and ${max}.`);
+  }
+  return n;
+}
+
+/** True on Vercel (it sets VERCEL=1), where every function instance has its own small pool. */
+export function isServerless(env: Env = process.env): boolean {
+  return Boolean(env.VERCEL);
+}
+
+/**
+ * PostgreSQL pool settings. On Vercel each function instance opens its own pools
+ * (three of them: doctor, admin, owner), and a free Neon project allows only a few
+ * connections, so the pool is small and idle connections are dropped quickly. On a
+ * laptop or a long-running server the larger defaults are fine.
+ * Override with PG_POOL_MAX, PG_IDLE_TIMEOUT_MS, PG_CONNECT_TIMEOUT_MS, PG_STATEMENT_TIMEOUT_MS.
+ */
+export function getPoolSettings(env: Env = process.env): PoolSettings {
+  const serverless = isServerless(env);
+  return {
+    max: intFrom(env, 'PG_POOL_MAX', serverless ? 3 : 10, 1, 50),
+    idleTimeoutMillis: intFrom(env, 'PG_IDLE_TIMEOUT_MS', serverless ? 10_000 : 30_000, 1000, 600_000),
+    // A Neon compute that scaled to zero needs a few hundred ms to about 2 s to wake up.
+    connectionTimeoutMillis: intFrom(env, 'PG_CONNECT_TIMEOUT_MS', 5000, 1000, 60_000),
+    statementTimeoutMillis: intFrom(env, 'PG_STATEMENT_TIMEOUT_MS', 15_000, 1000, 120_000),
+  };
 }
 
 export interface Neo4jConfig {
@@ -87,12 +167,61 @@ export interface Neo4jConfig {
   password: string;
 }
 
+const NEO4J_SCHEMES = ['bolt', 'bolt+s', 'bolt+ssc', 'neo4j', 'neo4j+s', 'neo4j+ssc'];
+
+/**
+ * The Neo4j connection settings. Aura gives a URI like neo4j+s://<id>.databases.neo4j.io;
+ * the "+s" means TLS with certificate checking, which the driver reads from the scheme (so
+ * the driver options below must NOT set `encrypted` again). In production a remote host
+ * must use an encrypted scheme.
+ */
 export function getNeo4jConfig(env: Record<string, string | undefined> = process.env): Neo4jConfig {
+  const uri = requireEnv('NEO4J_URI', env).trim();
+  const scheme = /^([a-z0-9+]+):\/\//i.exec(uri)?.[1]?.toLowerCase();
+  if (!scheme || !NEO4J_SCHEMES.includes(scheme)) {
+    throw new ConfigError(`NEO4J_URI must start with one of: ${NEO4J_SCHEMES.map((s) => s + '://').join(', ')}`);
+  }
+  if (env.NODE_ENV === 'production' && !isLocalHost(hostOf(uri)) && !scheme.endsWith('+s') && !scheme.endsWith('+ssc')) {
+    throw new ConfigError('NEO4J_URI points at a remote database but is not encrypted. Use neo4j+s:// (Aura gives you this form).');
+  }
   return {
-    uri: requireEnv('NEO4J_URI', env),
+    uri,
     username: requireEnv('NEO4J_USERNAME', env),
     password: requireEnv('NEO4J_PASSWORD', env),
   };
+}
+
+export interface Neo4jDriverSettings {
+  maxConnectionPoolSize: number;
+  connectionTimeout: number;
+  connectionAcquisitionTimeout: number;
+  maxConnectionLifetime: number;
+  connectionLivenessCheckTimeout: number;
+  maxTransactionRetryTime: number;
+  queryTimeoutMs: number;
+}
+
+/**
+ * Driver timeouts. Aura closes idle connections, so a connection older than 5 minutes is
+ * replaced and one idle for more than 30 s is checked before use. A paused or unreachable
+ * instance must fail in seconds, not hang until the function is killed.
+ */
+export function getNeo4jDriverSettings(env: Env = process.env): Neo4jDriverSettings {
+  const serverless = isServerless(env);
+  return {
+    maxConnectionPoolSize: intFrom(env, 'NEO4J_POOL_MAX', serverless ? 5 : 20, 1, 100),
+    connectionTimeout: intFrom(env, 'NEO4J_CONNECT_TIMEOUT_MS', 8000, 1000, 60_000),
+    connectionAcquisitionTimeout: intFrom(env, 'NEO4J_ACQUIRE_TIMEOUT_MS', 10_000, 1000, 60_000),
+    maxConnectionLifetime: 5 * 60_000,
+    connectionLivenessCheckTimeout: 30_000,
+    maxTransactionRetryTime: 5000,
+    queryTimeoutMs: intFrom(env, 'NEO4J_QUERY_TIMEOUT_MS', 15_000, 1000, 120_000),
+  };
+}
+
+/** DEMO_MODE=true turns on the public-demo behaviour (see lib/demo/demo-mode.ts). Off by default. */
+export function isDemoMode(env: Env = process.env): boolean {
+  return env.DEMO_MODE === 'true';
 }
 
 /** True when cookies must carry the Secure flag. Only plain-http local runs turn it off. */

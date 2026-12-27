@@ -1,5 +1,6 @@
-import { Pool, QueryResult, QueryResultRow } from 'pg';
-import { getPostgresUrl, type DbRole } from '../config/env';
+import { Pool, PoolClient, PoolConfig, QueryResult, QueryResultRow } from 'pg';
+import { getPostgresUrl, getPoolSettings, type DbRole } from '../config/env';
+import { withConnectRetry } from './retry';
 
 /**
  * Three pools, three PostgreSQL identities (see docs/security.md):
@@ -11,20 +12,32 @@ import { getPostgresUrl, type DbRole } from '../config/env';
  *
  * Connection strings come from lib/config/env.ts, which throws a clear error
  * when a variable is missing. There are no fallback credentials.
+ *
+ * Hosted databases (docs/07-deployment.md): the URL carries sslmode=require, the pools are
+ * small on Vercel, and a failed *connect* is retried once so a Neon compute that is waking
+ * up from scale-to-zero does not surface as an error.
  */
 export type DatabaseRole = DbRole;
 
 const pools: Partial<Record<DatabaseRole, Pool>> = {};
 
+/** The pg settings for one role. Exported so tests can check them without opening a connection. */
+export function buildPoolConfig(role: DatabaseRole, env: Record<string, string | undefined> = process.env): PoolConfig {
+  const settings = getPoolSettings(env);
+  return {
+    connectionString: getPostgresUrl(role, env),
+    max: settings.max,
+    idleTimeoutMillis: settings.idleTimeoutMillis,
+    connectionTimeoutMillis: settings.connectionTimeoutMillis,
+    // A runaway query must not keep a free-tier database busy: the server cancels it.
+    statement_timeout: settings.statementTimeoutMillis,
+  };
+}
+
 export function getPostgresPool(role: DatabaseRole = 'DEFAULT'): Pool {
   let pool = pools[role];
   if (!pool) {
-    pool = new Pool({
-      connectionString: getPostgresUrl(role),
-      max: 10,
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 5000,
-    });
+    pool = new Pool(buildPoolConfig(role));
     pool.on('error', (err) => {
       // Never log the connection string; the error object does not contain it.
       console.error(`Unexpected error on idle PostgreSQL client (${role}):`, err.message);
@@ -34,9 +47,17 @@ export function getPostgresPool(role: DatabaseRole = 'DEFAULT'): Pool {
   return pool;
 }
 
+const logRetry = (role: DatabaseRole) => (err: unknown) =>
+  console.warn(`[postgres] connect failed for ${role} (${(err as Error).message}); retrying once`);
+
 /** Pool for DCL statements (CREATE USER, GRANT, DROP USER) and system catalog inspection. */
 export function getAdminDclPool(): Pool {
   return getPostgresPool('DEFAULT');
+}
+
+/** Checks a client out of the pool; a failed connect is retried once (nothing has been sent yet). */
+export async function connectClient(role: DatabaseRole): Promise<PoolClient> {
+  return withConnectRetry(() => getPostgresPool(role).connect(), { connectOnly: true, onRetry: logRetry(role) });
 }
 
 export async function query<T extends QueryResultRow = any>(
@@ -44,7 +65,7 @@ export async function query<T extends QueryResultRow = any>(
   params?: any[],
   role: DatabaseRole = 'DEFAULT'
 ): Promise<QueryResult<T>> {
-  return getPostgresPool(role).query<T>(text, params);
+  return withConnectRetry(() => getPostgresPool(role).query<T>(text, params), { onRetry: logRetry(role) });
 }
 
 /**
@@ -54,9 +75,9 @@ export async function query<T extends QueryResultRow = any>(
  */
 export async function withRollback<T>(
   role: DatabaseRole,
-  work: (client: import('pg').PoolClient) => Promise<T>
+  work: (client: PoolClient) => Promise<T>
 ): Promise<T> {
-  const client = await getPostgresPool(role).connect();
+  const client = await connectClient(role);
   try {
     await client.query('BEGIN');
     return await work(client);

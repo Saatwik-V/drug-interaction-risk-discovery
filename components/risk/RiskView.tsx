@@ -122,8 +122,9 @@ export default function RiskView({ prescribed, assessment, maxHopDepth }: Props)
 
           {assessment.graph_status === 'unavailable' && (
             <div className="risk-warning" role="alert">
-              <strong>Neo4j was not reachable.</strong> The pathway search did not run, so &ldquo;0 candidate pathways&rdquo;
-              means <em>unknown</em>, not <em>none</em>. Documented interactions from PostgreSQL are still valid.
+              <strong>The graph database is waking up, try again in a minute.</strong> The pathway search did not run, so
+              &ldquo;0 candidate pathways&rdquo; means <em>unknown</em>, not <em>none</em>. Documented interactions from
+              PostgreSQL are still valid.
             </div>
           )}
           {assessment.graph_status === 'skipped' && (

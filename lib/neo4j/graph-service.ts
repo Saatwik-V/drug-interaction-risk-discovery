@@ -7,6 +7,15 @@ export function toNum(val: unknown): number {
   return Number(val);
 }
 
+/** Counts used by the seed script, the bootstrap smoke test and the deep health check. */
+export const GRAPH_COUNTS_CYPHER =
+  'MATCH (d:Drug) WITH count(d) AS drugs OPTIONAL MATCH ()-[r:INTERACTS_WITH]->() RETURN drugs, count(r) AS edges';
+
+export async function getGraphCounts(): Promise<{ drugs: number; edges: number }> {
+  const [row] = await runCypher<{ drugs: unknown; edges: unknown }>(GRAPH_COUNTS_CYPHER);
+  return { drugs: toNum(row?.drugs ?? 0), edges: toNum(row?.edges ?? 0) };
+}
+
 export interface CandidatePathway {
   drug_a_id: number;
   drug_a_name: string;

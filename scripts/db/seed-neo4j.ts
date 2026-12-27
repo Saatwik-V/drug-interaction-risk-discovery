@@ -7,7 +7,7 @@ import './env';
 import { readFileSync } from 'fs';
 import path from 'path';
 import { runCypher, closeNeo4jDriver } from '../../lib/neo4j/client';
-import { toNum } from '../../lib/neo4j/graph-service';
+import { getGraphCounts } from '../../lib/neo4j/graph-service';
 
 /** Split a .cypher file into statements: drop // comment lines, then split on a ';' at the end of a line. */
 export function splitCypher(source: string): string[] {
@@ -27,10 +27,8 @@ async function main() {
     console.log(`-> database/neo4j/${file} (${statements.length} statements)`);
     for (const statement of statements) await runCypher(statement);
   }
-  const [counts] = await runCypher<{ drugs: unknown; edges: unknown }>(
-    'MATCH (d:Drug) WITH count(d) AS drugs OPTIONAL MATCH ()-[r:INTERACTS_WITH]->() RETURN drugs, count(r) AS edges'
-  );
-  console.log(`Neo4j ready: ${toNum(counts.drugs)} drugs, ${toNum(counts.edges)} interaction edges`);
+  const counts = await getGraphCounts();
+  console.log(`Neo4j ready: ${counts.drugs} drugs, ${counts.edges} interaction edges`);
 }
 
 if (require.main === module) {
