@@ -1,4 +1,4 @@
-import { query, getPostgresPool, DatabaseRole } from './client';
+import { query, connectClient, DatabaseRole } from './client';
 
 export interface Patient {
   patient_id: number;
@@ -152,8 +152,7 @@ export async function persistAssessmentWithFindings(
   notes: string,
   findings: FindingToInsert[]
 ): Promise<number> {
-  const pool = getPostgresPool('DOCTOR');
-  const client = await pool.connect();
+  const client = await connectClient('DOCTOR');
 
   try {
     await client.query('BEGIN');

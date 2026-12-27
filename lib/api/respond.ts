@@ -11,6 +11,7 @@ import { ZodError, ZodType } from 'zod';
 import { AuthError } from '../auth/errors';
 import { ConfigError } from '../config/env';
 import { ApiError } from './errors';
+import { GraphUnavailableError } from '../neo4j/errors';
 
 export { ApiError };
 
@@ -68,6 +69,12 @@ export function errorResponse(message: string, status: number, extra: Record<str
 export function toErrorResponse(error: unknown): NextResponse {
   if (error instanceof AuthError) {
     return errorResponse(error.message, error.statusCode);
+  }
+  if (error instanceof GraphUnavailableError) {
+    // 503 + a stable code: the browser shows the "waking up" state instead of a red error.
+    const res = errorResponse(error.message, 503, { code: error.code, retryable: true });
+    res.headers.set('Retry-After', '30');
+    return res;
   }
   if (error instanceof ApiError) {
     return errorResponse(error.message, error.status);

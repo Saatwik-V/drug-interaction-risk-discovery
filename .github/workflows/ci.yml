@@ -97,6 +97,8 @@ jobs:
         run: set -a; . ./.env.local; set +a; npm run test:auth
       - name: Hardening tests (50 checks)
         run: set -a; . ./.env.local; set +a; npm run test:hardening
+      - name: Hosted-readiness tests (deep health, graph and database outages)
+        run: set -a; . ./.env.local; set +a; npm run test:hosted
       - name: Install the Playwright browser
         run: npx playwright install --with-deps chromium
       - name: Browser smoke test

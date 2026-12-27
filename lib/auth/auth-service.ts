@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { query, getAdminDclPool } from '../postgres/client';
+import { query, getAdminDclPool, connectClient } from '../postgres/client';
 import { ApiError } from '../api/errors';
 
 export interface UserAccount {
@@ -177,9 +177,8 @@ export async function createUser(data: {
   // directly — the former is already restricted to `[a-z0-9_]+` above, and
   // the latter is one of two hardcoded constants.
   const dclStatements: string[] = [];
-  const superPool = getAdminDclPool();
   const dbRole = data.role === 'ADMIN' ? 'role_admin' : 'role_doctor';
-  const dclClient = await superPool.connect();
+  const dclClient = await connectClient('DEFAULT');
 
   try {
     const escapedPassword = dclClient.escapeLiteral(data.password);

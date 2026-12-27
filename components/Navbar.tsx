@@ -144,7 +144,7 @@ export default function Navbar() {
                     <StatusDot
                       status={neoOk ? 'healthy' : 'down'}
                       label="NEO4J"
-                      title={neoOk ? `Neo4j up${health.services.neo4j.latencyMs != null ? ` (${health.services.neo4j.latencyMs} ms)` : ''}` : 'Neo4j unreachable'}
+                      title={neoOk ? `Neo4j up${health.services.neo4j.latencyMs != null ? ` (${health.services.neo4j.latencyMs} ms)` : ''}` : 'Neo4j unreachable (a free instance may be paused or waking up)'}
                     />
                   </div>
                 )}

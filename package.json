@@ -20,7 +20,8 @@
     "test:e2e": "playwright test",
     "check:secrets": "bash scripts/check-no-secrets.sh",
     "fake:neo4j": "tsx tests/support/run-fake-neo4j.ts",
-    "test:hardening": "tsx tests/integration/test_hardening.ts"
+    "test:hardening": "tsx tests/integration/test_hardening.ts",
+    "test:hosted": "tsx tests/integration/test_hosted_readiness.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0",
