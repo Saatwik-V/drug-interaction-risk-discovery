@@ -24,9 +24,9 @@ https://github.com/user-attachments/assets/7f4a48be-d55d-4cf4-839e-3bb7b294d6f4
 
 ## Live demo
 
-**Live demo: _not deployed yet. The URL will go here after the first deployment: `https://<to-be-filled-after-deployment>`._**
+**Live demo: https://rxgraph-demo.vercel.app** (sign in with the demo doctor account shown on the login page; the first load after a quiet spell can take several seconds while the free database wakes up).
 
-The deployment is prepared: Next.js on Vercel (free), PostgreSQL on Neon (free), Neo4j on Aura (free), a one-command database bootstrap
+It runs on free tiers only: Next.js on Vercel (free), PostgreSQL on Neon (free), Neo4j on Aura (free), a one-command database bootstrap
 (`npm run deploy:bootstrap`) and a public demo mode with a shared demo doctor account, data caps and a banner. The demo uses synthetic data only and is not medical advice.
 How it is built, what each free service limits, and the steps to deploy: [docs/07-deployment.md](docs/07-deployment.md).
 
