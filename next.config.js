@@ -29,6 +29,8 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
+  // Baked into the build so the public status page can say when this deployment was built.
+  env: { RX_BUILT_AT: process.env.RX_BUILT_AT || new Date().toISOString() },
   reactStrictMode: true,
   poweredByHeader: false,
   async headers() {

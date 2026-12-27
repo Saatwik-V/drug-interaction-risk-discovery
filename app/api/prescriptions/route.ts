@@ -12,6 +12,7 @@ import { requireRole } from '@/lib/auth/session';
 import { ApiError } from '@/lib/api/errors';
 import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
 import { createPrescriptionSchema, updatePrescriptionSchema, parseIdParam } from '@/lib/validation/schemas';
+import { blockForDemoAdmin, SHARED_DEMO_REASON } from '@/lib/demo/admin-guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -84,9 +85,14 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    await requireRole(request, ['ADMIN']);
+    const session = await requireRole(request, ['ADMIN']);
     const prescriptionId = parseIdParam(new URL(request.url).searchParams.get('prescription_id') || '');
     if (prescriptionId === null) return errorResponse('Invalid or missing prescription_id.', 400);
+    await blockForDemoAdmin(session, {
+      action: 'hard-delete a prescription',
+      explanation: SHARED_DEMO_REASON + 'A real administrator can remove a prescription row entirely (doctors can only discontinue or remove their own).',
+      wouldRun: [`DELETE FROM prescriptions WHERE prescription_id = ${prescriptionId};`],
+    });
 
     const ok = await deletePrescription(prescriptionId);
     if (!ok) return errorResponse(`Prescription #${prescriptionId} not found.`, 404);

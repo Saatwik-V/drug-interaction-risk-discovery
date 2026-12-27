@@ -8,7 +8,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startFakeNeo4j } from '../support/fake-neo4j/fake-server';
 import { closeNeo4jDriver } from '../../lib/neo4j/client';
-import { findCandidateMultiHopPathways } from '../../lib/neo4j/graph-service';
+import { findCandidateMultiHopPathways, findEnzymeHypotheses, getNeighborhood, getGraphStats } from '../../lib/neo4j/graph-service';
+import { loadDataset } from '../../lib/curated/dataset';
 import { getGraphOverview, getDrugStarNetwork, createGraphInteraction, updateGraphInteraction, deleteGraphInteraction } from '../../lib/neo4j/graph-rud-service';
 
 const USER = 'neo4j';
@@ -23,14 +24,22 @@ before(async () => {
 });
 after(async () => { await closeNeo4jDriver(); await handle.close(); });
 
-test('the demo graph has 10 drugs and 9 interaction edges (matches the seed file)', async () => {
+test('the graph holds the whole curated dataset (matches the generated seed)', async () => {
+  const ds = loadDataset();
   const o = await getGraphOverview();
-  assert.equal(o.nodeCount, 10);
-  assert.equal(o.edgeCount, 9);
-  assert.equal(o.nodes.length, 10);
-  assert.equal(o.edges.length, 9);
-  // warfarin and amiodarone both have 3 edges (the most); ties are listed alphabetically
-  assert.deepEqual(o.centrality.slice(0, 2).map((c) => [c.drug, c.degreeCentrality]), [['amiodarone', 3], ['warfarin', 3]]);
+  assert.equal(o.nodeCount, ds.drugs.length);
+  assert.equal(o.edgeCount, ds.interactions.length);
+  // the overview draws edges, so a drug with no documented pair (only enzyme roles) is counted but not drawn
+  assert.equal(o.nodes.length, new Set(ds.interactions.flatMap((p) => [p.drugA, p.drugB])).size);
+  assert.equal(o.edges.length, ds.interactions.length);
+  // the most connected drug is the one the dataset says it is
+  const degree = new Map<string, number>();
+  for (const p of ds.interactions) for (const n of [p.drugAName, p.drugBName]) degree.set(n, (degree.get(n) ?? 0) + 1);
+  const top = Math.max(...degree.values());
+  assert.equal(o.centrality[0].degreeCentrality, top);
+  assert.equal(degree.get(o.centrality[0].drug), top);
+  // the new constraints are reported next to the originals
+  assert.deepEqual(o.constraints.map((c) => c.name).sort(), ['unique_drug_canonical_name', 'unique_drug_id', 'unique_effect_id', 'unique_target_id']);
 });
 
 test('warfarin -> amiodarone -> simvastatin is found as a 2-hop candidate', async () => {
@@ -40,20 +49,107 @@ test('warfarin -> amiodarone -> simvastatin is found as a 2-hop candidate', asyn
   assert.deepEqual(paths[0].bridge_drugs, ['amiodarone']);
   assert.equal(paths[0].hop_count, 2);
   assert.deepEqual(paths[0].edge_severities, ['Major', 'Major']);
+  assert.equal(paths[0].pathway_id, 'doc:1>4>5');
+  assert.equal(paths[0].documented, true);
+  assert.equal(paths[0].edgeType, 'INTERACTS_WITH');
+  assert.equal(paths[0].edge_notes.length, 2);
+  assert.ok(paths[0].edge_notes.every((n) => typeof n === 'string' && n.length > 10), 'each edge carries its one-line note');
 });
 
-test('a path is only reported between the patient\'s own drugs', async () => {
-  // aspirin(2), simvastatin(5): reachable via warfarin-amiodarone (3 hops), but warfarin/amiodarone are not prescribed
-  const paths = await findCandidateMultiHopPathways([2, 5], 2, 3);
-  assert.equal(paths.length, 1);
-  assert.equal(paths[0].hop_count, 3);
-  assert.deepEqual(paths[0].bridge_drugs, ['warfarin', 'amiodarone']);
-  assert.equal((await findCandidateMultiHopPathways([2, 5], 2, 2)).length, 0, 'depth 2 must not return the 3-hop path');
+test('a chain only runs through drugs the patient actually takes', async () => {
+  // aspirin(2) and simvastatin(5) are linked by aspirin-warfarin-amiodarone-simvastatin, but warfarin and
+  // amiodarone are not on this regimen, so there is nothing patient-specific to report
+  assert.deepEqual(await findCandidateMultiHopPathways([2, 5], 2, 3), []);
+  // with the bridge drugs on the regimen the 3-hop chain appears, and depth 2 must not return it
+  const three = await findCandidateMultiHopPathways([2, 1, 4, 5], 2, 3);
+  assert.ok(three.some((p) => p.hop_count === 3 && p.nodes.join('>') === 'aspirin>warfarin>amiodarone>simvastatin'));
+  assert.ok((await findCandidateMultiHopPathways([2, 1, 4, 5], 2, 2)).every((p) => p.hop_count === 2), 'depth 2 returns no 3-hop chain');
+});
+
+test('a chain is never reported between two drugs that interact directly', async () => {
+  // warfarin and amiodarone interact directly (documented), so even with other drugs on the regimen no chain joins them
+  const paths = await findCandidateMultiHopPathways([1, 4, 5, 7, 2], 2, 3);
+  for (const p of paths) assert.ok(!(p.drug_a_id === 1 && p.drug_b_id === 4), 'no chain for a directly documented pair');
 });
 
 test('no path for a patient with unconnected drugs, and none for fewer than two drugs', async () => {
   assert.deepEqual(await findCandidateMultiHopPathways([8, 10], 2, 3), []); // lisinopril, tramadol
   assert.deepEqual(await findCandidateMultiHopPathways([1], 2, 3), []);
+});
+
+test('the same regimen always gives the same answer in the same order', async () => {
+  const ids = [1, 2, 4, 5, 6, 7, 9, 10];
+  const a = await findCandidateMultiHopPathways(ids, 2, 3);
+  const b = await findCandidateMultiHopPathways([...ids].reverse(), 2, 3);
+  assert.ok(a.length > 0);
+  assert.deepEqual(a.map((p) => p.pathway_id), b.map((p) => p.pathway_id));
+});
+
+test('hypotheses: a shared enzyme with no documented pair is reported as a hypothesis, never as documented', async () => {
+  // Tomas Vidal (patient 7 in the seed) takes amiodarone and losartan and apixaban
+  const ds = loadDataset();
+  const tomas = ds.patients.find((p) => p.fullName === 'Tomas Vidal')!;
+  const ids = tomas.prescriptions.map((r) => r.drugId);
+  const hyps = await findEnzymeHypotheses(ids);
+  assert.ok(hyps.length >= 1, 'at least one hypothesis for the showcase patient');
+  for (const h of hyps) {
+    assert.equal(h.documented, false);
+    assert.equal(h.finding_type, 'HYPOTHESIS');
+    assert.ok(h.viaEnzyme || h.viaEffect, 'says which enzyme, transporter or effect they share');
+    assert.match(h.explanation, /hypothesis/i);
+    assert.match(h.explanation, /No documented interaction/);
+    const direct = ds.interactions.some((p) => p.drugA === Math.min(h.perpetrator_id, h.victim_id) && p.drugB === Math.max(h.perpetrator_id, h.victim_id));
+    assert.equal(direct, false, `${h.perpetrator_name} and ${h.victim_name} must have no documented pair`);
+  }
+  const chains = await findCandidateMultiHopPathways(ids, 2, 3);
+  for (const c of chains) assert.equal(c.documented, true);
+  assert.deepEqual(await findEnzymeHypotheses([8]), []);
+});
+
+test('neighbourhood: one drug, one hop, then deeper, bounded and truncated honestly', async () => {
+  const one = await getNeighborhood([1], 1, 300);
+  assert.equal(one.centers[0], 'drug:1');
+  assert.equal(one.nodes.find((n) => n.id === 'drug:1')?.hop, 0);
+  assert.equal(one.nodes.find((n) => n.id === 'drug:1')?.label, 'warfarin');
+  assert.ok(one.edges.some((e) => e.type === 'INTERACTS_WITH' && e.documented && e.severity === 'Major'));
+  assert.ok(one.edges.some((e) => e.type === 'SUBSTRATE_OF' && e.target === 'enzyme:CYP2C9'), 'warfarin is a CYP2C9 substrate');
+  assert.ok(one.nodes.some((n) => n.kind === 'enzyme'));
+  assert.equal(one.truncated, false);
+
+  const deeper = await getNeighborhood([1], 2, 300);
+  assert.ok(deeper.nodes.length > one.nodes.length);
+  assert.ok(deeper.edges.length <= 300);
+
+  const cut = await getNeighborhood([1], 3, 40);
+  assert.equal(cut.edges.length, 40);
+  assert.equal(cut.truncated, true);
+  assert.deepEqual((await getNeighborhood([1], 3, 40)).edges.map((e) => e.id), cut.edges.map((e) => e.id), 'deterministic');
+  await assert.rejects(() => getNeighborhood([1], 4, 10), RangeError);
+  await assert.rejects(() => getNeighborhood([1], 1, 301), RangeError);
+});
+
+test('neighbourhood of two drugs adds inferred edges that are marked documented:false', async () => {
+  const ds = loadDataset();
+  const id = (n: string) => ds.drugs.find((d) => d.name === n)!.id;
+  const r = await getNeighborhood([id('amiodarone'), id('apixaban')], 1, 300, { includeHypotheses: true });
+  const inferred = r.edges.filter((e) => !e.documented);
+  assert.ok(inferred.length >= 1);
+  for (const e of inferred) {
+    assert.ok(e.viaEnzyme);
+    assert.match(e.id, /^hyp:/);
+  }
+  assert.ok(r.edges.filter((e) => e.documented).every((e) => !e.id.startsWith('hyp:')));
+  const none = await getNeighborhood([999999], 1, 50);
+  assert.equal(none.nodes.length, 0);
+});
+
+test('graph statistics count the enzymes, transporters and roles', async () => {
+  const ds = loadDataset();
+  const s = await getGraphStats();
+  assert.equal(s.drugs, ds.drugs.length);
+  assert.equal(s.edges, ds.interactions.length);
+  assert.equal(s.targets, ds.targets.filter((t) => t.kind !== 'effect').length);
+  assert.equal(s.roles, ds.roles.filter((r) => r.role !== 'PROLONGS_QT').length);
 });
 
 test('hop bounds outside 1..3 are rejected before any query is built', async () => {
@@ -66,15 +162,18 @@ test('hop bounds outside 1..3 are rejected before any query is built', async () 
 test('star network, create, update, delete round trip', async () => {
   const star = await getDrugStarNetwork('Warfarin');
   assert.ok(star);
-  assert.equal(star!.edges.length, 3);
+  const warfarinDegree = loadDataset().interactions.filter((p) => p.drugA === 1 || p.drugB === 1).length;
+  assert.equal(star!.edges.length, warfarinDegree);
   assert.equal(await getDrugStarNetwork('not-a-drug'), null);
 
-  await createGraphInteraction('metoprolol', 'ibuprofen', 'Moderate', 'unit test');
-  assert.equal((await getGraphOverview()).edgeCount, 10);
-  assert.equal(await updateGraphInteraction('ibuprofen', 'metoprolol', 'Minor'), true);
-  assert.equal(await deleteGraphInteraction('metoprolol', 'ibuprofen'), true);
-  assert.equal(await deleteGraphInteraction('metoprolol', 'ibuprofen'), false);
-  assert.equal((await getGraphOverview()).edgeCount, 9);
+  const before = (await getGraphOverview()).edgeCount;
+  // lisinopril and tramadol have no documented pair in the dataset, so this really adds an edge
+  await createGraphInteraction('lisinopril', 'tramadol', 'Moderate', 'unit test');
+  assert.equal((await getGraphOverview()).edgeCount, before + 1);
+  assert.equal(await updateGraphInteraction('tramadol', 'lisinopril', 'Minor'), true);
+  assert.equal(await deleteGraphInteraction('lisinopril', 'tramadol'), true);
+  assert.equal(await deleteGraphInteraction('lisinopril', 'tramadol'), false);
+  assert.equal((await getGraphOverview()).edgeCount, before);
 });
 
 test('a wrong password is refused by the server (credentials are really sent)', async () => {

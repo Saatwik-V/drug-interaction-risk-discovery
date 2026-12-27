@@ -162,24 +162,59 @@ function runQuery(store: GraphStore, rawQuery: string, params: Record<string, un
   // the fake already holds the seed data.
   if (/^CREATE (CONSTRAINT|INDEX)/i.test(q) || (/^UNWIND \[/i.test(q) && /\bMERGE\b/i.test(q))) return { fields: [], rows: [] };
 
+  // The v2 wipe statement run by `deploy:bootstrap --reset-data`: back to the seed, like the real one followed by the import.
+  if (/^MATCH \(n\) WHERE n:Drug OR n:Target OR n:Effect DETACH DELETE n$/i.test(q)) { store.reset(); return { fields: [], rows: [] }; }
+
+  if (q.startsWith('MATCH (d:Drug) WITH count(d) AS drugs OPTIONAL MATCH ()-[r:INTERACTS_WITH]->() WITH drugs, count(r) AS edges OPTIONAL MATCH (t:Target)')) {
+    const c = store.counts();
+    return { fields: ['drugs', 'edges', 'targets', 'roles'], rows: [[c.drugs, c.edges, c.targets, c.roles]] };
+  }
   if (q.startsWith('MATCH (d:Drug) WITH count(d) AS drugs OPTIONAL MATCH')) {
     return { fields: ['drugs', 'edges'], rows: [[store.nodes.size, store.edges.length]] };
   }
 
-  if (q.includes('[r:INTERACTS_WITH*') && q.includes('$activeDrugIds')) {
+  // Documented chains (buildChainCypher)
+  if (q.includes('[:INTERACTS_WITH*') && q.includes('$activeDrugIds')) {
     const range = /\*(\d)\.\.(\d)\]/.exec(q);
-    if (!range) throw new Error('fake-neo4j: missing hop range');
+    const limit = /LIMIT (\d+)$/.exec(q);
+    if (!range || !limit) throw new Error('fake-neo4j: missing hop range or LIMIT');
     const ids = (params.activeDrugIds as number[]).map(Number);
-    const paths = store.candidatePaths(ids, Number(range[1]), Number(range[2]));
+    const chains = store.reference().documentedChains(ids, Number(range[1]), Number(range[2]), Number(limit[1]));
     return {
-      fields: ['drug_a_id', 'drug_a_name', 'drug_b_id', 'drug_b_name', 'hop_count', 'nodes', 'node_ids', 'edge_severities', 'edge_mechanisms', 'edge_sources'],
-      rows: paths.map((p) => {
-        const first = store.nodes.get(p.nodes[0])!, last = store.nodes.get(p.nodes[p.nodes.length - 1])!;
-        return [first.drug_id, first.canonical_name, last.drug_id, last.canonical_name, p.edges.length, p.nodes,
-          p.nodes.map((n) => store.nodes.get(n)!.drug_id), p.edges.map((e) => e.severity_level),
-          p.edges.map((e) => e.mechanism_categories), p.edges.map((e) => e.evidence_sources)];
-      }),
+      fields: ['drug_a_id', 'drug_a_name', 'drug_b_id', 'drug_b_name', 'hop_count', 'nodes', 'node_ids', 'edge_severities', 'edge_mechanisms', 'edge_sources', 'edge_notes', 'major_edges'],
+      rows: chains.map((c) => [c.drug_a_id, c.drug_a_name, c.drug_b_id, c.drug_b_name, c.hop_count, c.nodes, c.node_ids, c.edge_severities, c.edge_mechanisms, c.edge_sources, c.edge_notes, c.major_edges]),
     };
+  }
+
+  // Hypotheses (ENZYME_HYPOTHESIS_CYPHER / QT_HYPOTHESIS_CYPHER)
+  const hypFields = ['perpetrator_id', 'perpetrator_name', 'relation', 'strength', 'target_id', 'target_name', 'target_kind', 'victim_id', 'victim_name', 'victim_prodrug', 'sort_rank'];
+  if ((q.startsWith('MATCH (p:Drug)-[ir:INHIBITS|INDUCES]->(t:Target)<-[sr:SUBSTRATE_OF]-(v:Drug)') || q.startsWith('MATCH (a:Drug)-[:PROLONGS_QT]->(e:Effect)<-[:PROLONGS_QT]-(b:Drug)')) && q.includes('$activeDrugIds')) {
+    const qt = q.startsWith('MATCH (a:Drug)');
+    const ids = (params.activeDrugIds as number[]).map(Number);
+    const limit = Number(/LIMIT (\d+)$/.exec(q)?.[1]);
+    const rows = store.reference().hypotheses(ids, 100000).filter((h) => (h.relation === 'PROLONGS_QT') === qt).slice(0, limit);
+    return {
+      fields: hypFields,
+      rows: rows.map((h) => [h.perpetrator_id, h.perpetrator_name, h.relation, h.strength, h.target_id, h.target_name, h.target_kind, h.victim_id, h.victim_name, h.victim_prodrug,
+        h.relation === 'PROLONGS_QT' ? 3 : h.target_kind === 'transporter' ? 2 : h.strength === 'strong' ? 0 : 1]),
+    };
+  }
+
+  // Neighbourhood (buildNeighborhoodCypher) and its centre lookup
+  if (q.startsWith('MATCH (a)-[r]-(b) WHERE ((a:Drug AND a.drug_id IN $drugIds)')) {
+    const limit = Number(/LIMIT (\d+)$/.exec(q)?.[1]);
+    const rows = store.reference().expand({
+      drugIds: (params.drugIds as number[]).map(Number), targetIds: params.targetIds as string[], effectIds: params.effectIds as string[],
+    }, limit);
+    return {
+      fields: ['from_labels', 'from_drug_id', 'from_target_id', 'from_effect_id', 'to_labels', 'to_drug_id', 'to_target_id', 'to_effect_id', 'to_name', 'to_class', 'to_title', 'forward', 'rel_type', 'props'],
+      rows: rows.map((r) => [r.from_labels, r.from_drug_id, r.from_target_id, r.from_effect_id, r.to_labels, r.to_drug_id, r.to_target_id, r.to_effect_id, r.to_name, r.to_class, r.to_title, r.forward, r.rel_type, r.props]),
+    };
+  }
+  if (q.startsWith('MATCH (d:Drug) WHERE d.drug_id IN $drugIds RETURN d.drug_id AS drug_id')) {
+    const ids = new Set((params.drugIds as number[]).map(Number));
+    const rows = [...store.nodes.values()].filter((n) => n.drug_id !== undefined && ids.has(n.drug_id)).sort((x, y) => x.drug_id! - y.drug_id!);
+    return { fields: ['drug_id', 'canonical_name', 'therapeutic_class'], rows: rows.map((n) => [n.drug_id, n.canonical_name, n.therapeutic_class ?? null]) };
   }
 
   if (q.startsWith('SHOW CONSTRAINTS')) {
@@ -188,6 +223,8 @@ function runQuery(store: GraphStore, rawQuery: string, params: Record<string, un
       rows: [
         ['unique_drug_canonical_name', 'UNIQUENESS', 'NODE', ['Drug'], ['canonical_name']],
         ['unique_drug_id', 'UNIQUENESS', 'NODE', ['Drug'], ['drug_id']],
+        ['unique_effect_id', 'UNIQUENESS', 'NODE', ['Effect'], ['effect_id']],
+        ['unique_target_id', 'UNIQUENESS', 'NODE', ['Target'], ['target_id']],
       ],
     };
   }

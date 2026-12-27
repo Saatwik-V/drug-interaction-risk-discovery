@@ -28,3 +28,13 @@ ON (r.severity_level);
 CREATE INDEX idx_rel_source IF NOT EXISTS
 FOR ()-[r:INTERACTS_WITH]-()
 ON (r.evidence_sources);
+
+// 6. Enzymes and transporters (the "Target" nodes) are identified by a stable id such as CYP3A4 or P-gp
+CREATE CONSTRAINT unique_target_id IF NOT EXISTS
+FOR (t:Target)
+REQUIRE t.target_id IS UNIQUE;
+
+// 7. Shared clinical effects (for example QT prolongation)
+CREATE CONSTRAINT unique_effect_id IF NOT EXISTS
+FOR (e:Effect)
+REQUIRE e.effect_id IS UNIQUE;

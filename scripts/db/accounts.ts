@@ -5,6 +5,7 @@
  * so each caller decides which database identity is used.
  */
 import bcrypt from 'bcryptjs';
+import { demoAccountList } from '../../lib/demo/accounts';
 
 export interface AccountSpec {
   username: string;
@@ -34,3 +35,11 @@ export async function upsertAccount(run: RunStatement, account: AccountSpec): Pr
 
 export const ADMIN_ACCOUNT = { username: 'admin', fullName: 'System Administrator', role: 'ADMIN' } as const;
 export const DEMO_DOCTOR_ACCOUNT = { username: 'demo_doctor', fullName: 'Demo Doctor (public demo account)', role: 'DOCTOR' } as const;
+
+/**
+ * Every public demo login (data/curated/accounts.json): the demo doctor, three more fictional doctors with
+ * different specialities, and the demo administrator. They all share the one public demo password.
+ */
+export function demoAccountSpecs(password: string): AccountSpec[] {
+  return demoAccountList().map((a) => ({ username: a.username, fullName: a.fullName, role: a.role, password }));
+}

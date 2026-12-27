@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "recordedAt": "1970-01-01T00:00:00.000Z",
+  "note": "Placeholder: replaced by `npm run quality:record` after a full run of every suite.",
+  "dataset": { "drugs": 0, "pairs": 0, "targets": 0, "roleEdges": 0, "patients": 0, "prescriptions": 0, "doctors": 0 },
+  "suites": []
+}
