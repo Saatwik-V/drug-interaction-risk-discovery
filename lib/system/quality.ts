@@ -23,6 +23,7 @@ export const SUITES: Array<{ id: string; label: string; command: string; counted
   { id: 'hosted', label: 'Hosted-readiness tests', command: 'npm run test:hosted', counted: true },
   { id: 'demo', label: 'Public demo tests', command: 'npm run test:demo', counted: true },
   { id: 'v2', label: 'v2 API and data tests', command: 'npm run test:v2', counted: true },
+  { id: 'legacy', label: 'Pre-v2 database compatibility tests', command: 'npm run test:legacy', counted: true },
   { id: 'bootstrap', label: 'Deployment bootstrap tests', command: 'npm run test:bootstrap', counted: true },
   { id: 'e2e', label: 'Browser end-to-end tests', command: 'npm run test:e2e', counted: true },
 ];
