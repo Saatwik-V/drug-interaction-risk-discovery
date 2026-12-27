@@ -1,8 +1,13 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import ForbiddenPanel from '@/components/ui/ForbiddenPanel';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import RestrictedAction from '@/components/admin/RestrictedAction';
+import { useToast } from '@/components/ui/Toast';
+import { api, type AlertRow, type SessionUser } from '@/lib/ui/api';
+import { useDemoInfo } from '@/lib/ui/use-demo';
 import { errorMessage } from '@/lib/ui/error-message';
 
 const PROTECTED_USERNAMES = ['admin', 'dr_sharma'];
@@ -15,422 +20,420 @@ interface UserAccount {
   isActive: boolean;
   createdAt: string;
 }
+interface EngineRole {
+  rolname: string;
+  rolcanlogin: boolean;
+  rolsuper: boolean;
+  rolinherit: boolean;
+  member_of: string[];
+}
+interface Restricted {
+  title: string;
+  summary: string;
+  sql: string;
+}
+type Tab = 'accounts' | 'roles' | 'audit' | 'studio';
+
+const STUDIO: Array<{ tab: string; title: string; line: string }> = [
+  { tab: 'constraints', title: 'RESTRICT and CASCADE', line: 'Try to delete a drug that is in use, then delete a patient and watch the children go.' },
+  { tab: 'triggers', title: 'Triggers', line: 'Run an insert that the database itself rewrites and logs.' },
+  { tab: 'procedures', title: 'Stored procedure', line: 'Screen a patient with one CALL, inside one transaction.' },
+  { tab: 'queries', title: 'Advanced SQL', line: 'Window functions, CTEs and set operations on the real schema.' },
+  { tab: 'ddl', title: 'Schema and normal forms', line: 'Every table, key and constraint read live from the catalog.' },
+  { tab: 'roles', title: 'Roles and privileges', line: 'Prove the doctor login cannot read the password table.' },
+  { tab: 'graph', title: 'Dual verification', line: 'The same answer from PostgreSQL and from Neo4j.' },
+];
 
 export default function AdminConsolePage() {
+  const { addToast } = useToast();
+  const { info } = useDemoInfo();
+  const [me, setMe] = useState<SessionUser | null>(null);
+  const [tab, setTab] = useState<Tab>('accounts');
+
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
 
-  // New user form state
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'DOCTOR' | 'ADMIN'>('DOCTOR');
   const [submitting, setSubmitting] = useState(false);
-  const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Delete-user state
-  const [pendingDeleteUser, setPendingDeleteUser] = useState<UserAccount | null>(null);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  const [deleteSuccess, setDeleteSuccess] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<UserAccount | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const loadUsers = async () => {
+  const [restricted, setRestricted] = useState<Restricted | null>(null);
+  const [lastDcl, setLastDcl] = useState<string[] | null>(null);
+
+  const [engineRoles, setEngineRoles] = useState<EngineRole[] | null>(null);
+  const [rolesError, setRolesError] = useState<string | null>(null);
+  const [boundary, setBoundary] = useState<{ errorCode?: string; errorMessage?: string; attemptedQuery?: string } | null>(null);
+  const [alerts, setAlerts] = useState<AlertRow[] | null>(null);
+  const [alertsError, setAlertsError] = useState<string | null>(null);
+
+  const demoAdmin = useMemo(
+    () => !!me && me.role === 'ADMIN' && !!info?.accounts.some((a) => a.role === 'ADMIN' && a.username === me.username),
+    [me, info]
+  );
+
+  const loadUsers = useCallback(async () => {
     setLoading(true);
     setError(null);
-    setForbidden(false);
-
     try {
       const res = await fetch('/api/admin/users');
       if (res.status === 403) {
         setForbidden(true);
         return;
       }
-      if (!res.ok) {
-        throw new Error('Failed to fetch user accounts.');
-      }
+      if (!res.ok) throw new Error('The account list could not be loaded.');
       const data = await res.json();
-      if (data.success) {
-        setUsers(data.data || []);
-      } else {
-        throw new Error(data.error || 'Failed to parse user accounts response.');
-      }
+      if (!data.success) throw new Error(data.error || 'The account list could not be read.');
+      setUsers(data.data || []);
     } catch (err) {
-      setError(errorMessage(err) || 'Error communicating with administration services.');
+      setError(errorMessage(err) || 'The account list could not be loaded.');
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing fetch-on-mount/reset pattern kept as is for the Next 16 upgrade; see docs/04-design-decisions.md (follow-up: move to a data-fetching hook)
-    loadUsers();
   }, []);
 
-  const handleCreateUser = async (e: React.FormEvent) => {
+  useEffect(() => {
+    api.me().then(setMe).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount
+    loadUsers();
+  }, [loadUsers]);
+
+  // load the other tabs lazily
+  useEffect(() => {
+    if (tab === 'roles' && !engineRoles && !rolesError) {
+      fetch('/api/dbms/roles')
+        .then(async (r) => {
+          const d = await r.json();
+          if (!r.ok || !d.success) throw new Error(d.error || 'The role catalog could not be read.');
+          setEngineRoles(d.tier2PostgresEngineRoles ?? []);
+        })
+        .catch((e) => setRolesError(errorMessage(e) || "The role catalog could not be read."));
+    }
+    if (tab === 'audit' && !alerts && !alertsError) {
+      api.alerts().then(setAlerts).catch((e) => setAlertsError(errorMessage(e) || "The assessments could not be loaded."));
+    }
+  }, [tab, engineRoles, rolesError, alerts, alertsError]);
+
+  const uname = username.trim().toLowerCase() || 'dr_new';
+  const dbRole = role === 'ADMIN' ? 'role_admin' : 'role_doctor';
+  const createSql = `INSERT INTO user_accounts (username, full_name, password_hash, role)\nVALUES ('${uname}', '${fullName.trim() || 'Full name'}', <bcrypt hash>, '${role}');\nCREATE USER ${uname} WITH PASSWORD '***';\nGRANT ${dbRole} TO ${uname};`;
+
+  const submitCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    setFormSuccess(null);
+    setLastDcl(null);
+    if (demoAdmin) {
+      setRestricted({ title: 'Create account', summary: `Creating ${uname} writes a profile row and a real PostgreSQL login, then grants it ${dbRole}.`, sql: createSql });
+      return;
+    }
     setSubmitting(true);
-
     try {
       const res = await fetch('/api/admin/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: username.trim(),
-          fullName: fullName.trim(),
-          password,
-          role,
-        }),
+        body: JSON.stringify({ username: username.trim(), fullName: fullName.trim(), password, role }),
       });
-
       const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        setFormError(data.error || 'Failed to create user account.');
+      if (data.code === 'DEMO_RESTRICTED') {
+        setRestricted({ title: 'Create account', summary: data.error || 'The demo does not create accounts.', sql: createSql });
         return;
       }
-
-      setFormSuccess(`Account '${data.data.username}' successfully created with role ${data.data.role}.`);
-      // Reset form
+      if (!res.ok || !data.success) {
+        setFormError(data.error || 'The account was not created.');
+        return;
+      }
+      addToast({ type: 'success', title: `Created ${data.data.username}`, message: `Role: ${data.data.role}` });
+      setLastDcl(data.dclExecuted ?? null);
       setUsername('');
       setFullName('');
       setPassword('');
       setRole('DOCTOR');
-      // Reload accounts table
       loadUsers();
     } catch {
-      setFormError('Network or server error while provisioning new account.');
+      setFormError('The server could not be reached. Try again.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleDeleteUser = async () => {
-    if (!pendingDeleteUser) return;
-    setDeleteLoading(true);
+  const askDelete = (u: UserAccount) => {
     setDeleteError(null);
-    setDeleteSuccess(null);
-
+    if (demoAdmin) {
+      setRestricted({ title: `Remove ${u.username}`, summary: `Removing ${u.username} drops the PostgreSQL login and deletes the profile row.`, sql: `DROP USER ${u.username};\nDELETE FROM user_accounts WHERE username = '${u.username}';` });
+      return;
+    }
+    setPendingDelete(u);
+  };
+  const doDelete = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      const res = await fetch(`/api/admin/users?username=${encodeURIComponent(pendingDeleteUser.username)}`, {
-        method: 'DELETE',
-      });
+      const res = await fetch(`/api/admin/users?username=${encodeURIComponent(pendingDelete.username)}`, { method: 'DELETE' });
       const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        setDeleteError(data.error || 'Failed to delete user account.');
+      if (data.code === 'DEMO_RESTRICTED') {
+        setRestricted({ title: `Remove ${pendingDelete.username}`, summary: data.error || 'The demo does not remove accounts.', sql: `DROP USER ${pendingDelete.username};` });
+        setPendingDelete(null);
         return;
       }
-
-      setDeleteSuccess(
-        `Account '${pendingDeleteUser.username}' removed from both the application profile table and the PostgreSQL engine (DROP USER).`
-      );
-      setPendingDeleteUser(null);
+      if (!res.ok || !data.success) {
+        setDeleteError(data.error || 'The account was not removed.');
+        return;
+      }
+      addToast({ type: 'success', title: `Removed ${pendingDelete.username}` });
+      setPendingDelete(null);
       loadUsers();
     } catch {
-      setDeleteError('Network or server error while removing the account.');
+      setDeleteError('The server could not be reached. Try again.');
     } finally {
-      setDeleteLoading(false);
+      setDeleting(false);
+    }
+  };
+
+  const testBoundary = async () => {
+    setBoundary(null);
+    try {
+      const res = await fetch('/api/dbms/roles', { method: 'POST' });
+      const d = await res.json();
+      setBoundary(d);
+    } catch {
+      setBoundary({ errorMessage: 'The test could not run. Try again.' });
     }
   };
 
   if (forbidden) {
     return (
       <div className="app-container">
-        <ForbiddenPanel
-          requiredRole="ADMIN"
-          message="System user provisioning and database account management is restricted to the ADMIN role."
-        />
+        <ForbiddenPanel requiredRole="ADMIN" message="User and role management is restricted to the ADMIN role." />
       </div>
     );
   }
 
-  return (
-    <div className="app-container">
-      {/* Header */}
-      <div className="hero-banner" style={{ marginBottom: 28 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <span className="badge badge-admin">Administrative console</span>
-              <span className="badge" style={{ background: 'rgba(124, 108, 245, 0.15)', color: '#a79af7' }}>
-                PostgreSQL user_accounts
-              </span>
-            </div>
-            <h1 className="hero-title">System Security &amp; User Account Administration</h1>
-            <p style={{ marginTop: 4, maxWidth: 680 }}>
-              Manage clinician credentials and role privileges. Password credentials are salted and hashed
-              server-side using 10 bcrypt rounds. Hashes are never exposed over the API.
-            </p>
-          </div>
+  const doctors = users.filter((u) => u.role === 'DOCTOR').length;
+  const admins = users.length - doctors;
 
-          <div style={{ display: 'flex', gap: 12 }}>
-            <button onClick={loadUsers} className="btn btn-secondary btn-sm" disabled={loading}>
-              Refresh Accounts
-            </button>
-          </div>
+  return (
+    <div className="app-container page admin">
+      <header className="page-head">
+        <div>
+          <h1>Administration</h1>
+          <p className="muted">Accounts, roles and grants, audit trail and the database studio.</p>
         </div>
+        {demoAdmin && (
+          <span className="badge badge-admin" data-testid="demo-admin-badge" title="Changes are previewed as SQL and not run">Read-only demo admin</span>
+        )}
+      </header>
+
+      {demoAdmin && (
+        <div className="alert alert-info" role="note">
+          You are the demo admin. Reading works everywhere. Changes show the SQL they would run instead of running it.
+        </div>
+      )}
+
+      <div className="tabs" role="tablist" aria-label="Administration sections">
+        {([['accounts', 'Accounts'], ['roles', 'Roles and grants'], ['audit', 'Audit and alerts'], ['studio', 'Database studio']] as Array<[Tab, string]>).map(([k, label]) => (
+          <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} className={`tab${tab === k ? ' on' : ''}`} data-testid={`admin-tab-${k}`} onClick={() => setTab(k)}>
+            {label}
+          </button>
+        ))}
       </div>
 
-      <div className="split split-admin">
-        {/* Left Column: Registered Users Table */}
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <h2>Application User Directory</h2>
-              <p style={{ fontSize: '0.85rem', marginTop: 2 }}>
-                Current active credentials in relational table <code>user_accounts</code>.
-              </p>
-            </div>
-            <span className="badge" style={{ background: 'rgba(168, 85, 247, 0.15)', color: '#c084fc' }}>
-              {users.length} Active Accounts
-            </span>
-          </div>
+      {restricted && <RestrictedAction title={restricted.title} summary={restricted.summary} sql={restricted.sql} onClose={() => setRestricted(null)} />}
 
-          {error && (
-            <div className="alert alert-error" role="alert">
-              {error}
+      {tab === 'accounts' && (
+        <div role="tabpanel" id="panel-accounts" aria-labelledby="tab-accounts" className="admin-grid">
+          <section className="panel">
+            <div className="kpis kpis-inline" aria-label="Account totals">
+              <div className="kpi"><span className="kpi-label">Accounts</span><span className="kpi-value">{loading ? '...' : users.length}</span></div>
+              <div className="kpi"><span className="kpi-label">Doctors</span><span className="kpi-value">{loading ? '...' : doctors}</span></div>
+              <div className="kpi"><span className="kpi-label">Admins</span><span className="kpi-value">{loading ? '...' : admins}</span></div>
             </div>
-          )}
-
-          {deleteSuccess && (
-            <div className="alert alert-success" role="alert">
-              {deleteSuccess}
-            </div>
-          )}
-
-          {deleteError && (
-            <div className="alert alert-error" role="alert">
-              {deleteError}
-            </div>
-          )}
-
-          {loading ? (
-            <div className="empty-state">
-              <div className="spinner" style={{ margin: '0 auto 16px', width: 28, height: 28 }} />
-              <p>Querying application user directory...</p>
-            </div>
-          ) : (
-            <div className="table-responsive">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>User ID</th>
-                    <th>Username</th>
-                    <th>Full Name</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th>Created</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((u) => {
-                    const isProtected = PROTECTED_USERNAMES.includes(u.username);
-                    return (
+            {error && <div className="alert alert-error" role="alert">{error} <button type="button" className="btn btn-ghost btn-sm" onClick={loadUsers}>Try again</button></div>}
+            {loading ? (
+              <div role="status" aria-label="Loading accounts">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}</div>
+            ) : (
+              <div className="table-responsive">
+                <table className="table" data-testid="users-table">
+                  <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Status</th><th>Created</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                  <tbody>
+                    {users.map((u) => (
                       <tr key={u.userId}>
-                        <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-                          #{u.userId}
-                        </td>
-                        <td style={{ fontWeight: 700, fontFamily: 'var(--font-mono)', color: '#a5b4fc' }}>
-                          {u.username}
-                        </td>
-                        <td style={{ fontWeight: 600 }}>{u.fullName}</td>
+                        <td className="mono"><strong>{u.username}</strong></td>
+                        <td>{u.fullName}</td>
+                        <td><span className={`badge ${u.role === 'ADMIN' ? 'badge-admin' : 'badge-doctor'}`}>{u.role === 'ADMIN' ? 'Admin' : 'Doctor'}</span></td>
+                        <td>{u.isActive ? <span className="badge badge-safe">Active</span> : <span className="badge">Disabled</span>}</td>
+                        <td className="muted small">{new Date(u.createdAt).toLocaleDateString()}</td>
                         <td>
-                          <span className={`badge ${u.role === 'ADMIN' ? 'badge-admin' : 'badge-doctor'}`}>
-                            {u.role}
-                          </span>
-                        </td>
-                        <td>
-                          <span
-                            className="badge"
-                            style={{
-                              background: u.isActive ? 'rgba(16, 185, 129, 0.15)' : 'rgba(244, 63, 94, 0.15)',
-                              color: u.isActive ? '#34d399' : '#fb7185',
-                            }}
-                          >
-                            {u.isActive ? 'Active' : 'Disabled'}
-                          </span>
-                        </td>
-                        <td style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                          {new Date(u.createdAt).toLocaleDateString()}
-                        </td>
-                        <td>
-                          {isProtected ? (
-                            <span
-                              className="badge"
-                              style={{
-                                background: 'rgba(148, 163, 184, 0.1)',
-                                color: 'var(--text-muted)',
-                                fontSize: '0.68rem',
-                              }}
-                              title="Seed account referenced by active prescriptions/assessments — protected by the same FK logic demonstrated in the Constraints Lab"
-                            >
-                              Protected (Seed / Active Prescriptions)
-                            </span>
+                          {PROTECTED_USERNAMES.includes(u.username) ? (
+                            <span className="muted small" title="Seeded accounts are referenced by prescriptions and assessments, so the foreign keys protect them.">Protected by foreign keys</span>
                           ) : (
-                            <button
-                              onClick={() => {
-                                setDeleteError(null);
-                                setDeleteSuccess(null);
-                                setPendingDeleteUser(u);
-                              }}
-                              className="btn btn-sm"
-                              style={{
-                                background: 'rgba(239, 68, 68, 0.12)',
-                                color: '#fca5a5',
-                                border: '1px solid rgba(239, 68, 68, 0.3)',
-                              }}
-                            >
-                              🗑️ Delete (DROP USER)
-                            </button>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => askDelete(u)}>Remove</button>
                           )}
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {lastDcl && (
+              <div className="verify" data-testid="dcl-executed">
+                <strong>Statements that ran</strong>
+                <div className="code-block"><code>{lastDcl.join('\n')}</code></div>
+              </div>
+            )}
+          </section>
+
+          <section className="panel">
+            <h2 className="h-sm">Create an account</h2>
+            <p className="muted small">Adds a profile row and a real PostgreSQL login.</p>
+            {formError && <div className="alert alert-error" role="alert">{formError}</div>}
+            <form onSubmit={submitCreate} data-testid="create-user-form">
+              <div className="form-group">
+                <label className="form-label" htmlFor="new-username">Username</label>
+                <input id="new-username" className="form-input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="dr_mehta" required autoComplete="off" />
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="new-fullname">Full name</label>
+                <input id="new-fullname" className="form-input" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Dr. Priya Mehta" required />
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="new-role">Role</label>
+                <select id="new-role" className="form-select" value={role} onChange={(e) => setRole(e.target.value as 'DOCTOR' | 'ADMIN')}>
+                  <option value="DOCTOR">Doctor: screens patients</option>
+                  <option value="ADMIN">Admin: manages accounts</option>
+                </select>
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="new-password">Initial password</label>
+                <input id="new-password" type="password" className="form-input" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} required={!demoAdmin} autoComplete="new-password" placeholder="At least 6 characters" />
+              </div>
+              <button type="submit" className="btn btn-primary" disabled={submitting} data-testid="create-user-submit" style={{ width: '100%' }}>
+                {submitting ? 'Creating' : demoAdmin ? 'Show the SQL this would run' : 'Create account'}
+              </button>
+            </form>
+          </section>
         </div>
+      )}
 
-        {/* Right Column: Register New Account Form */}
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <h3>Provision New Application Account</h3>
-              <p style={{ fontSize: '0.8rem', marginTop: 2 }}>
-                Creates a new user record with salted bcrypt password hashing.
-              </p>
+      {tab === 'roles' && (
+        <div role="tabpanel" id="panel-roles" aria-labelledby="tab-roles" className="admin-stack">
+          <section className="panel">
+            <h2 className="h-sm">Roles in the PostgreSQL engine</h2>
+            <p className="muted small">Read live from <code>pg_roles</code>. The app connects as one of two least-privilege roles.</p>
+            {rolesError && <div className="alert alert-error" role="alert">{rolesError}</div>}
+            {!engineRoles && !rolesError && <div className="skeleton" style={{ height: 120 }} role="status" aria-label="Loading roles" />}
+            {engineRoles && (
+              <div className="table-responsive">
+                <table className="table" data-testid="engine-roles">
+                  <thead><tr><th>Role</th><th>Can log in</th><th>Superuser</th><th>Member of</th></tr></thead>
+                  <tbody>
+                    {engineRoles.map((r) => (
+                      <tr key={r.rolname}>
+                        <td className="mono"><strong>{r.rolname}</strong></td>
+                        <td>{r.rolcanlogin ? 'yes' : 'no'}</td>
+                        <td>{r.rolsuper ? 'yes' : 'no'}</td>
+                        <td className="mono small">{r.member_of?.length ? r.member_of.join(', ') : 'none'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          <section className="panel">
+            <h2 className="h-sm">Prove the boundary</h2>
+            <p className="muted small">Connects as the doctor login and tries to read the password table. PostgreSQL must refuse.</p>
+            <button type="button" className="btn btn-secondary" onClick={testBoundary} data-testid="boundary-test">Run the test</button>
+            {boundary && (
+              <div className={`alert ${boundary.errorCode === '42501' ? 'alert-success' : 'alert-error'}`} role="status" data-testid="boundary-result">
+                {boundary.errorCode === '42501' ? 'Refused by PostgreSQL (42501, permission denied), as designed.' : boundary.errorMessage || 'Unexpected result.'}
+                {boundary.attemptedQuery && <div className="code-block"><code>{boundary.attemptedQuery}</code></div>}
+              </div>
+            )}
+          </section>
+          <section className="panel">
+            <h2 className="h-sm">Change a grant</h2>
+            <p className="muted small">Grants are statements, not buttons. See what each change would run.</p>
+            <div className="row-actions">
+              <button type="button" className="btn btn-secondary btn-sm" data-testid="preview-grant"
+                onClick={() => setRestricted({ title: 'Grant a role', summary: 'Gives a login the doctor permissions: read drugs, write patients and prescriptions.', sql: 'GRANT role_doctor TO dr_new;' })}>
+                Grant doctor access
+              </button>
+              <button type="button" className="btn btn-secondary btn-sm" data-testid="preview-revoke"
+                onClick={() => setRestricted({ title: 'Revoke a role', summary: 'Takes the doctor permissions away. The login keeps existing but can read nothing.', sql: 'REVOKE role_doctor FROM dr_new;' })}>
+                Revoke doctor access
+              </button>
             </div>
-          </div>
-
-          {formError && (
-            <div className="alert alert-error" role="alert">
-              {formError}
-            </div>
-          )}
-
-          {formSuccess && (
-            <div className="alert alert-success" role="alert">
-              {formSuccess}
-            </div>
-          )}
-
-          <form onSubmit={handleCreateUser}>
-            <div className="form-group">
-              <label className="form-label" htmlFor="new-username">
-                Username (Unique Login ID)
-              </label>
-              <input
-                id="new-username"
-                type="text"
-                className="form-input"
-                placeholder="e.g. dr_mehta or clin_lead"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label" htmlFor="new-fullname">
-                Full Clinician / Staff Name
-              </label>
-              <input
-                id="new-fullname"
-                type="text"
-                className="form-input"
-                placeholder="e.g. Dr. Priya Mehta, MD"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label" htmlFor="new-role">
-                Assigned Role Boundary
-              </label>
-              <select
-                id="new-role"
-                className="form-select"
-                value={role}
-                onChange={(e) => setRole(e.target.value as 'DOCTOR' | 'ADMIN')}
-              >
-                <option value="DOCTOR">Doctor (Clinician — Polypharmacy Screening &amp; Cohort Access)</option>
-                <option value="ADMIN">Admin (Full Administrative Access &amp; User Provisioning)</option>
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label" htmlFor="new-password">
-                Initial Password
-              </label>
-              <input
-                id="new-password"
-                type="password"
-                className="form-input"
-                placeholder="Minimum 6 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={6}
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="btn btn-primary"
-              style={{ width: '100%', marginTop: 8 }}
-              disabled={submitting}
-            >
-              {submitting ? (
-                <>
-                  <div className="spinner" style={{ width: 16, height: 16 }} />
-                  Hashing &amp; Provisioning...
-                </>
-              ) : (
-                'Create User Account'
-              )}
-            </button>
-          </form>
-
-          <div
-            style={{
-              marginTop: 20,
-              padding: '10px 12px',
-              borderRadius: 'var(--radius-sm)',
-              background: 'rgba(255, 255, 255, 0.02)',
-              border: '1px solid var(--border-subtle)',
-              fontSize: '0.74rem',
-              color: 'var(--text-muted)',
-            }}
-          >
-            <strong>RBAC Enforcement</strong>: Account creation inserts into PostgreSQL <code>user_accounts</code>.
-            Roles strictly dictate server-side API authorization.
-          </div>
+          </section>
         </div>
-      </div>
+      )}
+
+      {tab === 'audit' && (
+        <div role="tabpanel" id="panel-audit" aria-labelledby="tab-audit" className="admin-stack">
+          <section className="panel">
+            <h2 className="h-sm">Recent risk assessments</h2>
+            <p className="muted small">Every screening is saved with who ran it, how deep it searched and what it found.</p>
+            {alertsError && <div className="alert alert-error" role="alert">{alertsError}</div>}
+            {!alerts && !alertsError && <div className="skeleton" style={{ height: 160 }} role="status" aria-label="Loading assessments" />}
+            {alerts && alerts.length === 0 && <div className="empty"><strong>Nothing logged yet</strong>Open a patient and run a screening.</div>}
+            {alerts && alerts.length > 0 && (
+              <div className="table-responsive">
+                <table className="table" data-testid="audit-table">
+                  <thead><tr><th>When</th><th>Patient</th><th>Run by</th><th>Depth</th><th>Direct</th><th>Hidden</th></tr></thead>
+                  <tbody>
+                    {alerts.slice(0, 25).map((a) => (
+                      <tr key={a.assessment_id}>
+                        <td className="muted small">{new Date(a.created_at).toLocaleString()}</td>
+                        <td><Link href={`/patients/${a.patient_id}`}>{a.patient_name}</Link></td>
+                        <td className="mono small">{a.performed_by}</td>
+                        <td className="tabular">{a.max_hop_depth} hops</td>
+                        <td className="tabular">{a.direct_interaction_count}</td>
+                        <td className="tabular">{a.multi_hop_candidate_count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="small"><Link href="/alerts">Open the full alert view</Link></p>
+          </section>
+        </div>
+      )}
+
+      {tab === 'studio' && (
+        <div role="tabpanel" id="panel-studio" aria-labelledby="tab-studio" className="admin-stack">
+          <p className="muted">Runnable demos of what the database does on its own. Each opens in the studio.</p>
+          <ul className="studio-tiles">
+            {STUDIO.map((s) => (
+              <li key={s.tab}>
+                <Link href={`/dbms-studio#${s.tab}`} className="studio-tile no-underline" data-testid={`studio-${s.tab}`}>
+                  <strong>{s.title}</strong>
+                  <span>{s.line}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <ConfirmDialog
-        isOpen={!!pendingDeleteUser}
-        title="Delete user account"
-        message={
-          pendingDeleteUser
-            ? `This permanently removes '${pendingDeleteUser.username}' from both the application profile table and the PostgreSQL engine (DROP USER). This can't be undone.`
-            : ''
-        }
-        confirmText="Delete account"
+        isOpen={!!pendingDelete}
+        title="Remove account"
+        message={pendingDelete ? `This drops the PostgreSQL login and deletes the profile for '${pendingDelete.username}'. It cannot be undone.${deleteError ? ` ${deleteError}` : ''}` : ''}
+        confirmText="Remove account"
         destructive
-        loading={deleteLoading}
-        onConfirm={handleDeleteUser}
-        onCancel={() => setPendingDeleteUser(null)}
+        loading={deleting}
+        onConfirm={doDelete}
+        onCancel={() => setPendingDelete(null)}
       />
     </div>
   );

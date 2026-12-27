@@ -35,6 +35,15 @@ export default function DbmsStudioPage() {
     'constraints' | 'triggers' | 'procedures' | 'queries' | 'ddl' | 'roles' | 'graph'
   >('constraints');
 
+  // /dbms-studio#triggers (and the like) opens that tab, so the How it works page can deep-link to a demo.
+  useEffect(() => {
+    const keys = ['constraints', 'triggers', 'procedures', 'queries', 'ddl', 'roles', 'graph'] as const;
+    const h = window.location.hash.replace('#', '');
+    const hit = keys.find((k) => k === h);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the URL hash once after mount
+    if (hit) setActiveTab(hit);
+  }, []);
+
   // Tab 1: Constraints Lab State
   const [referencedDrugs, setReferencedDrugs] = useState<any[]>([]);
   const [restrictDrugId, setRestrictDrugId] = useState<number>(1);
@@ -625,7 +634,7 @@ export default function DbmsStudioPage() {
   };
 
   return (
-    <div className="app-container">
+    <div className="app-container page">
       {/* Header Banner */}
       <div className="hero-banner" style={{ marginBottom: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 20 }}>
@@ -666,9 +675,9 @@ export default function DbmsStudioPage() {
               border: '1px solid rgba(255, 255, 255, 0.08)',
             }}
           >
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>PostgreSQL port / Neo4j Bolt</div>
-            <div style={{ fontSize: '0.95rem', fontFamily: 'var(--font-mono)', color: '#2dd4e8', fontWeight: 600 }}>
-              localhost:5432 / :7687
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Running against</div>
+            <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>
+              <a href="/status">PostgreSQL and Neo4j status</a>
             </div>
           </div>
         </div>

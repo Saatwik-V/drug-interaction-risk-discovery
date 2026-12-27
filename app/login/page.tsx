@@ -1,215 +1,130 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import NetworkCanvas from '@/components/ui/NetworkCanvas';
+import DemoChooser from '@/components/auth/DemoChooser';
+import { api } from '@/lib/ui/api';
+import { useDemoInfo } from '@/lib/ui/use-demo';
 import { safeRedirectPath } from '@/lib/validation/safe-redirect';
+import type { DemoAccount } from '@/lib/contracts/v2';
 
-interface DemoInfo {
-  username: string;
-  password: string;
-  limits: { maxPatients: number; maxPrescriptionsPerPatient: number };
-}
-
-function LoginFormContent() {
+function LoginContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  // Only same-site relative paths are honoured (prevents open redirects).
-  const from = safeRedirectPath(searchParams.get('from'));
+  const params = useSearchParams();
+  const rawFrom = params.get('from');
+  const { info, loaded } = useDemoInfo();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [entering, setEntering] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Set only when the server runs in public demo mode (DEMO_MODE=true). The demo password is
-  // public on purpose; the admin account is never part of this.
-  const [demo, setDemo] = useState<DemoInfo | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetch('/api/demo/info')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!cancelled && data?.demo && data.account) setDemo(data.account as DemoInfo);
-      })
-      .catch(() => {
-        // No demo box if the endpoint cannot be reached; the normal form still works.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const go = (role: 'DOCTOR' | 'ADMIN') => {
+    router.push(rawFrom ? safeRedirectPath(rawFrom) : role === 'ADMIN' ? '/admin' : '/dashboard');
+    router.refresh();
+  };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setLoading(true);
-
+    setBusy(true);
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        setError(data.error || 'Authentication failed. Please verify credentials.');
-        return;
-      }
-
-      // Successful login
-      router.push(from);
-      router.refresh();
-    } catch {
-      setError('Network or server error encountered during login. Please try again.');
+      const r = await api.login(username, password);
+      go(r.user?.role ?? 'DOCTOR');
+    } catch (err) {
+      setError((err as Error).message || 'Authentication failed. Check the username and password.');
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  // Fills only the username. Passwords are never stored in the app or the repo.
-  const handleQuickFill = (demoUser: string) => {
-    setUsername(demoUser);
+  const enter = async (a: DemoAccount) => {
+    if (!info) return;
+    setError(null);
+    setEntering(a.username);
+    try {
+      await api.login(a.username, info.password);
+      go(a.role);
+    } catch (err) {
+      setError(`${(err as Error).message || 'Sign-in failed.'} The demo accounts may not be seeded on this server yet.`);
+      setEntering(null);
+    }
+  };
+
+  const fillDemo = () => {
+    const first = info?.accounts.find((a) => a.role === 'DOCTOR') ?? info?.accounts[0];
+    if (!first || !info) return;
+    setUsername(first.username);
+    setPassword(info.password);
     setError(null);
   };
 
-  const handleDemoFill = () => {
-    if (!demo) return;
-    setUsername(demo.username);
-    setPassword(demo.password);
-    setError(null);
-  };
+  const hasDemo = !!info;
 
   return (
-    <div className="login-shell">
-      <aside className="login-aside" aria-hidden="true">
-        <NetworkCanvas />
-        <div className="login-aside-copy">
-          <span className="eyebrow"><span className="eyebrow-dot" /> RxGraph</span>
-          <h2>Two databases. One question: what is hiding between these drugs?</h2>
-          <p>
-            PostgreSQL answers &ldquo;which pairs are documented?&rdquo; Neo4j answers &ldquo;which chains connect them?&rdquo;
-          </p>
-        </div>
-      </aside>
-
-      <section className="login-panel">
-        <div className="login-card">
-          <h1>Sign in</h1>
-          {demo ? (
-            <p className="login-sub">This is a public demo. Sign in with the demo doctor account below.</p>
-          ) : (
-            <p className="login-sub">Use the clinician or admin account created by <code className="mono">npm run db:seed-users</code>.</p>
-          )}
-
-          {demo && (
-            <section className="demo-box" aria-labelledby="demo-box-title" data-testid="demo-box">
-              <div className="demo-box-title" id="demo-box-title">
-                Try the demo
-                <span className="badge badge-doctor" style={{ padding: '1px 6px', fontSize: '0.64rem' }}>Doctor</span>
+    <div className="app-container page login">
+      <div className="login-grid">
+        <section aria-labelledby="login-h" className="login-left">
+          <h1 id="login-h">{hasDemo ? 'Choose who to sign in as' : 'Sign in'}</h1>
+          {hasDemo ? (
+            <>
+              <p className="login-lede">One click. Synthetic patients, public password.</p>
+              <div data-testid="demo-box">
+                <DemoChooser accounts={info!.accounts} busy={entering} onEnter={enter} />
+                <dl className="cred">
+                  <dt>Shared password</dt>
+                  <dd className="mono" data-testid="demo-password">{info!.password}</dd>
+                  <dt>Usernames</dt>
+                  <dd className="mono">{info!.accounts.map((a) => a.username).join(', ')}</dd>
+                </dl>
+                <p className="small muted">Prefer to type it yourself?{' '}
+                  <button type="button" className="link-btn" onClick={fillDemo} data-testid="demo-fill">Fill in the demo login</button>
+                </p>
+                {info!.restrictions.length > 0 && (
+                  <div className="restrict" data-testid="demo-restrictions">
+                    <h2 className="h-sm">Demo limits</h2>
+                    <ul>{info!.restrictions.map((r) => <li key={r}>{r}</li>)}</ul>
+                  </div>
+                )}
               </div>
-              <p>
-                These credentials are public on purpose. The data is synthetic, the demo allows at most {demo.limits.maxPatients}{' '}
-                patients and {demo.limits.maxPrescriptionsPerPatient} prescriptions per patient, and it is not medical advice.
-              </p>
-              <dl>
-                <dt>Username</dt>
-                <dd>{demo.username}</dd>
-                <dt>Password</dt>
-                <dd>{demo.password}</dd>
-              </dl>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={handleDemoFill} data-testid="demo-fill">
-                Fill in the demo login
-              </button>
-            </section>
+            </>
+          ) : (
+            <p className="login-lede">
+              {loaded ? <>Use the clinician or admin account created by <code className="mono">npm run db:seed-users</code>.</> : 'Checking whether this is the public demo.'}
+            </p>
           )}
+        </section>
 
-          {error && (
-            <div className="alert alert-error" role="alert">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} noValidate={false}>
+        <section className="login-right" aria-label="Sign in with a username">
+          <form onSubmit={submit} className="panel login-card">
+            <h2 className="h-sm">Sign in with a username</h2>
+            {error && <div className="alert alert-error" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
             <div className="form-group">
               <label className="form-label" htmlFor="username">Username</label>
-              <input
-                id="username"
-                type="text"
-                className="form-input"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder={demo ? demo.username : 'dr_sharma or admin'}
-                required
-                autoComplete="username"
-                autoFocus
-              />
+              <input id="username" className="form-input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={hasDemo ? info!.accounts[0].username : 'dr_sharma or admin'} required autoComplete="username" />
             </div>
-
             <div className="form-group">
               <label className="form-label" htmlFor="password">Password</label>
-              <input
-                id="password"
-                type="password"
-                className="form-input"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Your password"
-                required
-                autoComplete="current-password"
-              />
+              <input id="password" type="password" className="form-input" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Your password" required autoComplete="current-password" />
             </div>
-
-            <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%', marginTop: 6 }} disabled={loading}>
-              {loading ? (
-                <>
-                  <span className="spinner" style={{ width: 16, height: 16 }} />
-                  Signing in...
-                </>
-              ) : (
-                'Sign in'
-              )}
+            <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%' }} disabled={busy}>
+              {busy ? 'Signing in' : 'Sign in'}
             </button>
+            <p className="small muted" style={{ marginTop: 12 }}>
+              Passwords are checked against salted bcrypt hashes. The session lives in an HttpOnly cookie and repeated failures are throttled.
+            </p>
           </form>
-
-          {!demo && (
-            <div className="login-roles">
-              <span className="login-roles-label">Fill in a username</span>
-              <div className="login-roles-row">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickFill('dr_sharma')}>
-                  <span className="badge badge-doctor" style={{ padding: '1px 6px', fontSize: '0.64rem' }}>Doctor</span> dr_sharma
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickFill('admin')}>
-                  <span className="badge badge-admin" style={{ padding: '1px 6px', fontSize: '0.64rem' }}>Admin</span> admin
-                </button>
-              </div>
-            </div>
-          )}
-
-          <p className="login-security">
-            Passwords are checked against salted bcrypt hashes. The session lives in an HttpOnly cookie, and repeated failures are throttled.
-          </p>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="app-container" style={{ maxWidth: 480, marginTop: 40, textAlign: 'center' }}>
-          <div className="card" style={{ padding: '36px 32px' }}>
-            <div className="spinner" style={{ margin: '0 auto 16px', width: 28, height: 28 }} />
-            <p>Loading authentication console...</p>
-          </div>
-        </div>
-      }
-    >
-      <LoginFormContent />
+    <Suspense fallback={<div className="app-container page"><div className="skeleton" style={{ height: 320 }} /></div>}>
+      <LoginContent />
     </Suspense>
   );
 }
