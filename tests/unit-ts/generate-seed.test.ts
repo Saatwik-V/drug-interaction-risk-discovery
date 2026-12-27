@@ -4,7 +4,7 @@ import { spawnSync } from 'child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
-import { GENERATED_FILES, generateAll, generateNeo4jImport, generatePostgresSeed, staleFiles } from '../../scripts/db/generate-seed';
+import { GENERATED_FILES, PAIR_CHUNK, generateAll, generateNeo4jImport, generatePostgresSeed, staleFiles } from '../../scripts/db/generate-seed';
 import { loadDataset, type Dataset } from '../../lib/curated/dataset';
 import { splitCypher } from '../../scripts/db/neo4j-seed';
 

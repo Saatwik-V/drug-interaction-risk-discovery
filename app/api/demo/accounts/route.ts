@@ -33,6 +33,25 @@ async function panelSizes(): Promise<Map<string, number> | null> {
 }
 
 /**
+ * Only accounts that exist are listed. A database that has not been reseeded since v2 has just `admin` and
+ * `demo_doctor`, and offering a login that cannot sign in would be a broken first impression. If the lookup itself
+ * fails, only demo_doctor (present in every deployment since the public demo existed) is listed.
+ */
+async function existingUsernames(wanted: string[]): Promise<Set<string>> {
+  try {
+    const res = await query<{ username: string }>(
+      `SELECT username FROM user_accounts WHERE username = ANY($1::text[]) AND is_active;`,
+      [wanted],
+      'ADMIN'
+    );
+    return new Set(res.rows.map((r) => r.username));
+  } catch (err) {
+    console.error('[demo-accounts] account lookup failed:', (err as Error).message);
+    return new Set(wanted.filter((u) => u === 'demo_doctor'));
+  }
+}
+
+/**
  * GET /api/demo/accounts (public, only while DEMO_MODE is on; otherwise 404).
  * The demo logins and the one public demo password (printed on the login page by design; it is never a real secret).
  */
@@ -40,8 +59,9 @@ export async function GET() {
   try {
     const settings = demoSettings();
     if (!settings) return errorResponse('Not found.', 404);
-    const sizes = await panelSizes();
-    const accounts: DemoAccount[] = demoAccountList().map((a) => ({
+    const list = demoAccountList();
+    const [sizes, existing] = await Promise.all([panelSizes(), existingUsernames(list.map((a) => a.username))]);
+    const accounts: DemoAccount[] = list.filter((a) => existing.has(a.username)).map((a) => ({
       username: a.username,
       role: a.role,
       displayName: a.fullName,

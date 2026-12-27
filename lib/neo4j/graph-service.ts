@@ -150,7 +150,7 @@ export function mapChainRow(r: ChainCypherRow): CandidatePathway & { major_edges
     pathway_id: `doc:${node_ids.join('>')}`,
     documented: true,
     edgeType: 'INTERACTS_WITH',
-    edge_notes: edge_severities.map((_, i) => r.edge_notes?.[i] ?? null),
+    edge_notes: edge_severities.map((_, i) => r.edge_notes?.[i] || null), // an empty note counts as no note
     major_edges: r.major_edges === undefined ? edge_severities.filter((s) => s === 'Major').length : toNum(r.major_edges),
   };
 }

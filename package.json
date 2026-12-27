@@ -28,6 +28,7 @@
     "test:hosted": "tsx tests/integration/test_hosted_readiness.ts",
     "test:demo": "tsx tests/integration/test_demo_mode.ts",
     "test:v2": "tsx tests/integration/test_v2_api.ts",
+    "test:legacy": "tsx tests/integration/test_legacy_compat.ts",
     "deploy:bootstrap": "tsx scripts/deploy/bootstrap.ts",
     "test:bootstrap": "tsx tests/integration/test_deploy_bootstrap.ts"
   },

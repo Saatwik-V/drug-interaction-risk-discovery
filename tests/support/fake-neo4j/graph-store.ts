@@ -27,6 +27,34 @@ export class GraphStore {
     return g;
   }
 
+  /**
+   * What the LIVE databases hold before the v2 reseed: the original 10 drugs and 9 pairs, no enzyme or transporter
+   * nodes, no notes. Used to prove the deployed app still works against them. Severities are the ones the old
+   * seed carried (all DDInter levels); no mechanism text is included.
+   */
+  static legacyV1(): GraphStore {
+    const g = new GraphStore();
+    const ds = g.dataset;
+    const original: Array<[number, number, 'Major' | 'Moderate']> = [
+      [1, 2, 'Major'], [1, 3, 'Major'], [1, 4, 'Major'], [4, 5, 'Major'], [5, 6, 'Major'],
+      [4, 7, 'Moderate'], [2, 8, 'Moderate'], [9, 10, 'Major'], [7, 9, 'Moderate'],
+    ];
+    const name = new Map(ds.drugs.map((d) => [d.id, d.name]));
+    g.dataset = {
+      ...ds,
+      drugs: ds.drugs.filter((d) => d.id <= 10),
+      targets: [],
+      roles: [],
+      interactions: original.map(([a, b, severity], i) => ({
+        pairId: 1001 + i, drugA: a, drugB: b, drugAName: name.get(a)!, drugBName: name.get(b)!,
+        severity, mechanisms: [], note: '', source: 'DDInter',
+      })),
+    };
+    g.reset();
+    for (const e of g.edges) delete e.note; // edges loaded before v2 have no note property at all
+    return g;
+  }
+
   /** Back to exactly what the seed files load (the app's wipe statement during a reseed). */
   reset() {
     this.nodes = new Map();

@@ -127,7 +127,7 @@ async function main() {
     const n3 = (await (await api(D, iyer, '/api/graph/neighborhood?drugs=1&hops=3&limit=60')).json()).data;
     check(n3.edges.length === 60 && n3.truncated === true, 'limit bounds the result and says it was cut');
     const idOf = (name: string) => ds.drugs.find((d) => d.name === name)!.id;
-    const two = (await (await api(D, iyer, `/api/graph/neighborhood?drugs=${idOf('amiodarone')},${idOf('apixaban')}&hops=1`)).json()).data;
+    const two = (await (await api(D, iyer, `/api/graph/neighborhood?drugs=${idOf('amiodarone')},${idOf('digoxin')}&hops=1`)).json()).data;
     const inferred = two.edges.filter((e: { documented: boolean }) => !e.documented);
     check(inferred.length >= 1 && inferred.every((e: { viaEnzyme: string }) => !!e.viaEnzyme), 'two drugs: inferred edges are marked documented:false and name the shared enzyme or transporter');
     check(two.edges.filter((e: { documented: boolean }) => e.documented).every((e: { id: string }) => !e.id.startsWith('hyp:')), 'documented edges are never inferred ones');
@@ -145,7 +145,7 @@ async function main() {
     const robert = await patientId('Robert Vance');
     const ra = await api(D, sessions['demo_doctor'], `/api/patients/${robert}/analyze-risk`, { method: 'POST', body: JSON.stringify({ maxHopDepth: 3 }) });
     const rb = (await ra.json()).data;
-    check(rb.summary.direct_interaction_count === 2 && rb.summary.multi_hop_candidate_count === 1, 'Robert Vance at depth 3: two documented interactions and one chain');
+    check(rb.summary.direct_interaction_count === 3 && rb.direct_findings.filter((f: { severity_level: string }) => f.severity_level === 'Major').length === 2 && rb.multi_hop_candidates.length === 1, 'Robert Vance at depth 3: two Major documented pairs, the Minor warfarin-simvastatin pair, and one chain', JSON.stringify(rb.summary));
     check(rb.multi_hop_candidates[0].nodes.join(' -> ') === 'warfarin -> amiodarone -> simvastatin' && rb.multi_hop_candidates[0].pathway_id === 'doc:1>4>5' && rb.multi_hop_candidates[0].documented === true, 'the showcase pathway warfarin -> amiodarone -> simvastatin is documented and has a stable id');
     check(typeof rb.timings.postgresMs === 'number' && typeof rb.timings.neo4jMs === 'number' && rb.timings.totalMs >= rb.timings.neo4jMs && rb.timings.neo4jMs >= 0, 'timings are real measurements');
     check(/postgres;dur=\d+, neo4j;dur=\d+, total;dur=\d+/.test(ra.headers.get('server-timing') || ''), 'and are sent as a Server-Timing header');
@@ -164,13 +164,16 @@ async function main() {
     const savedTotal = saved.rows.reduce((s, r) => s + r.n, 0);
     check(savedTotal === tb.direct_findings.length + tb.multi_hop_candidates.length && ids.length > 0, 'only documented findings are saved: hypotheses are shown, never stored as findings');
     const hypRisk = (await patientId('Marisol Quintero'));
-    const clean = (await (await api(D, iyer, `/api/patients/${hypRisk}/analyze-risk`, { method: 'POST', body: JSON.stringify({ maxHopDepth: 3 }) })).json()).data;
+    const noPairs = await patientId('Kwabena Tran'); // six medicines, no documented pair of any severity among them
+    const clean = (await (await api(D, sessions['dr_okafor'], `/api/patients/${noPairs}/analyze-risk`, { method: 'POST', body: JSON.stringify({ maxHopDepth: 3 }) })).json()).data;
     check(clean.summary.direct_interaction_count === 0 && clean.multi_hop_candidates.length === 0 && clean.enzyme_hypotheses.length === 0 && clean.summary.max_severity_found === 'None', 'a clean patient has nothing');
     const noGraph = await api(down.base, downLogin.cookie, `/api/patients/${tomas}/analyze-risk`, { method: 'POST', body: JSON.stringify({ maxHopDepth: 3 }) });
     const ngBody = (await noGraph.json()).data;
     check(noGraph.status === 200 && ngBody.graph_status === 'unavailable' && ngBody.direct_findings.length > 0 && /could NOT be searched/.test(ngBody.scientific_disclaimer), 'with the graph down the direct findings still come back and the answer says what is missing');
     check(ngBody.timings.postgresMs >= 0 && ngBody.timings.totalMs >= 0, 'timings are present on that path too');
-    check(rb.direct_findings.every((f: { evidence_sources: string }) => typeof f.evidence_sources === 'string') && tb.direct_findings.some((f: { evidence_sources: string }) => /Curated educational subset/.test(f.evidence_sources)), 'curated pairs are labelled as such in the direct findings');
+    check(rb.direct_findings.every((f: { evidence_sources: string }) => f.evidence_sources === 'DDInter') && tb.direct_findings.every((f: { evidence_sources: string }) => f.evidence_sources === 'DDInter'), 'every documented pair is labelled with its only source, DDInter (no mechanism source, nothing curated mixed in)');
+    const unrated = (await (await api(D, iyer, `/api/patients/${hypRisk}/analyze-risk`, { method: 'POST', body: JSON.stringify({ maxHopDepth: 2 }) })).json()).data;
+    check(unrated.direct_findings.length > 0 && unrated.direct_findings.every((f: { severity_level: string }) => f.severity_level === 'Unknown') && unrated.summary.max_severity_found === 'Unknown' && unrated.multi_hop_candidates.length === 0, 'DDInter pairs without a rating stay "Unknown" (shown as unrated), are never upgraded, and never form chains');
 
     // ---------------------------------------------------------------- prescriptions
     console.log('\n>>> Adding and removing prescriptions');
