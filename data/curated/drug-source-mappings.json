@@ -1,0 +1,12 @@
+[
+  {"drugId":1,"source":"DDInter","sourceDrugId":"DDInter1890","sourceDrugName":"Warfarin","matchMethod":"EXACT_NORMALIZED_NAME"},
+  {"drugId":2,"source":"DDInter","sourceDrugId":"DDInter122","sourceDrugName":"Aspirin","matchMethod":"EXACT_NORMALIZED_NAME"},
+  {"drugId":3,"source":"DDInter","sourceDrugId":"DDInter900","sourceDrugName":"Ibuprofen","matchMethod":"EXACT_NORMALIZED_NAME"},
+  {"drugId":4,"source":"DDInter","sourceDrugId":"DDInter84","sourceDrugName":"Amiodarone","matchMethod":"EXACT_NORMALIZED_NAME"},
+  {"drugId":5,"source":"DDInter","sourceDrugId":"DDInter1654","sourceDrugName":"Simvastatin","matchMethod":"EXACT_NORMALIZED_NAME"},
+  {"drugId":6,"source":"DDInter","sourceDrugId":"DDInter412","sourceDrugName":"Clarithromycin","matchMethod":"EXACT_NORMALIZED_NAME"},
+  {"drugId":7,"source":"DDInter","sourceDrugId":"DDInter1195","sourceDrugName":"Metoprolol","matchMethod":"EXACT_NORMALIZED_NAME"},
+  {"drugId":8,"source":"DDInter","sourceDrugId":"DDInter1074","sourceDrugName":"Lisinopril","matchMethod":"EXACT_NORMALIZED_NAME"},
+  {"drugId":9,"source":"DDInter","sourceDrugId":"DDInter760","sourceDrugName":"Fluoxetine","matchMethod":"EXACT_NORMALIZED_NAME"},
+  {"drugId":10,"source":"DDInter","sourceDrugId":"DDInter1809","sourceDrugName":"Tramadol","matchMethod":"EXACT_NORMALIZED_NAME"}
+]

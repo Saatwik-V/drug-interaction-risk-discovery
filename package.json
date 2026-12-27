@@ -11,6 +11,9 @@
     "typecheck": "tsc --noEmit",
     "setup:env": "bash scripts/setup-env.sh",
     "db:setup": "bash scripts/db/setup-postgres.sh",
+    "db:generate": "tsx scripts/db/generate-seed.ts",
+    "quality:record": "tsx scripts/quality/record.ts",
+    "quality:check": "tsx scripts/quality/record.ts --check",
     "db:seed-users": "tsx scripts/db/seed-users.ts",
     "db:seed-neo4j": "tsx scripts/db/seed-neo4j.ts",
     "test:unit": "tsx --test tests/unit-ts/*.test.ts",
@@ -23,6 +26,7 @@
     "test:hardening": "tsx tests/integration/test_hardening.ts",
     "test:hosted": "tsx tests/integration/test_hosted_readiness.ts",
     "test:demo": "tsx tests/integration/test_demo_mode.ts",
+    "test:v2": "tsx tests/integration/test_v2_api.ts",
     "deploy:bootstrap": "tsx scripts/deploy/bootstrap.ts",
     "test:bootstrap": "tsx tests/integration/test_deploy_bootstrap.ts"
   },

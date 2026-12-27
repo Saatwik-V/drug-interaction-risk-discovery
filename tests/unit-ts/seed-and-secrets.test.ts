@@ -18,8 +18,8 @@ test('splitCypher drops comment lines and splits on statement-ending semicolons'
 test('the real seed files split into statements without leftovers', () => {
   const c = splitCypher(readFileSync('database/neo4j/01_constraints.cypher', 'utf8'));
   const i = splitCypher(readFileSync('database/neo4j/02_import.cypher', 'utf8'));
-  assert.equal(c.length, 5);
-  assert.equal(i.length, 2);
+  assert.equal(c.length, 7); // 2 Drug constraints, 3 indexes, 2 new constraints (Target, Effect)
+  assert.equal(i.length, 9); // drugs, 2 target kinds, effects, pairs, 3 role types, QT effect edges
   for (const s of [...c, ...i]) assert.doesNotMatch(s, /^\s*\/\//m);
 });
 

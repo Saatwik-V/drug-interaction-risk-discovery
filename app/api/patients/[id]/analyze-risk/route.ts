@@ -22,7 +22,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       notes || 'Routine polypharmacy multi-hop evaluation',
       maxHopDepth
     );
-    return NextResponse.json({ success: true, data: result });
+    const t = result.timings;
+    return NextResponse.json(
+      { success: true, data: result },
+      t ? { headers: { 'Server-Timing': `postgres;dur=${t.postgresMs}, neo4j;dur=${t.neo4jMs}, total;dur=${t.totalMs}` } } : undefined
+    );
   } catch (error) {
     if (error instanceof Error && error.name === 'PatientNotFoundError') {
       return errorResponse(error.message, 404);

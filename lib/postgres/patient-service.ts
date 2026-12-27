@@ -1,4 +1,5 @@
 import { query, connectClient, DatabaseRole } from './client';
+import { getSchemaCapabilities } from './capabilities';
 
 export interface Patient {
   patient_id: number;
@@ -8,6 +9,8 @@ export interface Patient {
   gender: string;
   is_synthetic: boolean;
   primary_condition: string | null;
+  /** Username of the doctor whose panel the patient is on. Absent on a database seeded before v2. */
+  primary_doctor?: string | null;
   active_medication_count?: number;
 }
 
@@ -34,9 +37,16 @@ export interface DirectInteractionResult {
   severity_level: string;
   mechanism_categories: string | null;
   evidence_sources: string;
+  /** One plain sentence on why the pair interacts. Absent on a database seeded before v2. */
+  note?: string | null;
 }
 
-export async function getAllPatients(): Promise<Patient[]> {
+export async function getAllPatients(options: { doctor?: string } = {}): Promise<Patient[]> {
+  const caps = await getSchemaCapabilities();
+  const doctorColumn = caps.primaryDoctor ? 'p.primary_doctor,' : '';
+  const groupDoctor = caps.primaryDoctor ? ', p.primary_doctor' : '';
+  const filter = options.doctor && caps.primaryDoctor ? 'WHERE p.primary_doctor = $1' : '';
+  const params = filter ? [options.doctor] : [];
   const sql = `
     SELECT 
       p.patient_id,
@@ -46,13 +56,15 @@ export async function getAllPatients(): Promise<Patient[]> {
       p.gender,
       p.is_synthetic,
       p.primary_condition,
+      ${doctorColumn}
       COUNT(pr.prescription_id) FILTER (WHERE pr.status = 'ACTIVE') AS active_medication_count
     FROM patients p
     LEFT JOIN prescriptions pr ON pr.patient_id = p.patient_id
-    GROUP BY p.patient_id, p.mrn, p.full_name, p.date_of_birth, p.gender, p.is_synthetic, p.primary_condition
+    ${filter}
+    GROUP BY p.patient_id, p.mrn, p.full_name, p.date_of_birth, p.gender, p.is_synthetic, p.primary_condition${groupDoctor}
     ORDER BY p.patient_id ASC;
   `;
-  const res = await query<Patient>(sql, [], 'DOCTOR');
+  const res = await query<Patient>(sql, params, 'DOCTOR');
   return res.rows.map((r) => ({
     ...r,
     active_medication_count: Number(r.active_medication_count || 0),
@@ -60,6 +72,7 @@ export async function getAllPatients(): Promise<Patient[]> {
 }
 
 export async function getPatientById(patientId: number): Promise<Patient | null> {
+  const caps = await getSchemaCapabilities();
   const sql = `
     SELECT 
       patient_id,
@@ -68,6 +81,7 @@ export async function getPatientById(patientId: number): Promise<Patient | null>
       date_of_birth::TEXT,
       gender,
       is_synthetic,
+      ${caps.primaryDoctor ? 'primary_doctor,' : ''}
       primary_condition
     FROM patients
     WHERE patient_id = $1;
@@ -106,6 +120,7 @@ export async function getDirectInteractionsForDrugs(
     return [];
   }
 
+  const caps = await getSchemaCapabilities();
   const sql = `
     SELECT 
       dp.pair_id,
@@ -116,17 +131,18 @@ export async function getDirectInteractionsForDrugs(
       COALESCE(ds.severity_level, 'Unknown') AS severity_level,
       STRING_AGG(DISTINCT dm.mechanism_category, '; ') AS mechanism_categories,
       CASE 
+        WHEN ds.source_dataset = 'Curated educational subset' THEN 'Curated educational subset (standard pharmacology references)'
         WHEN ds.severity_level IS NOT NULL AND COUNT(dm.mechanism_category) > 0 THEN 'DDInter+MecDDI'
         WHEN ds.severity_level IS NOT NULL THEN 'DDInter'
         ELSE 'MecDDI'
-      END AS evidence_sources
+      END AS evidence_sources${caps.pairNote ? ',\n      dp.note AS note' : ''}
     FROM ddi_pairs dp
     JOIN drugs da ON da.drug_id = dp.drug_a_id
     JOIN drugs db ON db.drug_id = dp.drug_b_id
     LEFT JOIN ddi_severities ds ON ds.pair_id = dp.pair_id
     LEFT JOIN ddi_mechanisms dm ON dm.pair_id = dp.pair_id
     WHERE dp.drug_a_id = ANY($1::int[]) AND dp.drug_b_id = ANY($1::int[])
-    GROUP BY dp.pair_id, dp.drug_a_id, da.canonical_name, dp.drug_b_id, db.canonical_name, ds.severity_level
+    GROUP BY dp.pair_id, dp.drug_a_id, da.canonical_name, dp.drug_b_id, db.canonical_name, ds.severity_level, ds.source_dataset
     ORDER BY dp.pair_id ASC;
   `;
   const res = await query<DirectInteractionResult>(sql, [drugIds], 'DOCTOR');
@@ -234,8 +250,12 @@ export async function createPatient(
   },
   role: DatabaseRole = 'DOCTOR',
   /** Public demo only: refuse the insert once the table already holds this many patients. */
-  maxPatients?: number
+  maxPatients?: number,
+  /** The doctor whose panel the new patient joins (ignored by a database seeded before v2). */
+  primaryDoctor?: string
 ): Promise<Patient> {
+  const caps = await getSchemaCapabilities();
+  const withDoctor = caps.primaryDoctor && !!primaryDoctor;
   const values = [
     data.mrn.trim(),
     data.fullName.trim(),
@@ -243,12 +263,14 @@ export async function createPatient(
     data.dateOfBirth,
     data.primaryCondition?.trim() || null,
   ];
-  const returning = `RETURNING patient_id, mrn, full_name, date_of_birth::TEXT, gender, is_synthetic, primary_condition`;
+  const returning = `RETURNING patient_id, mrn, full_name, date_of_birth::TEXT, gender, is_synthetic, primary_condition${withDoctor ? ', primary_doctor' : ''}`;
+  const doctorCol = withDoctor ? ', primary_doctor' : '';
+  if (withDoctor) values.push(primaryDoctor!);
   let res;
   if (maxPatients === undefined) {
     res = await query<Patient>(
-      `INSERT INTO patients (mrn, full_name, gender, date_of_birth, primary_condition, is_synthetic)
-       VALUES ($1, $2, $3, $4, $5, TRUE)
+      `INSERT INTO patients (mrn, full_name, gender, date_of_birth, primary_condition, is_synthetic${doctorCol})
+       VALUES ($1, $2, $3, $4, $5, TRUE${withDoctor ? ', $6' : ''})
        ${returning};`,
       values,
       role
@@ -257,11 +279,11 @@ export async function createPatient(
     // The count and the insert are one statement, so two visitors racing for the last slot
     // can at worst overshoot by the number of concurrent requests, never by a lot.
     res = await query<Patient>(
-      `INSERT INTO patients (mrn, full_name, gender, date_of_birth, primary_condition, is_synthetic)
-       SELECT $1::varchar, $2::varchar, $3::varchar, $4::date, $5::varchar, TRUE
+      `INSERT INTO patients (mrn, full_name, gender, date_of_birth, primary_condition, is_synthetic${doctorCol})
+       SELECT $1::varchar, $2::varchar, $3::varchar, $4::date, $5::varchar, TRUE${withDoctor ? ', $7::varchar' : ''}
        WHERE (SELECT count(*) FROM patients) < $6::int
        ${returning};`,
-      [...values, maxPatients],
+      withDoctor ? [...values.slice(0, 5), maxPatients, values[5]] : [...values, maxPatients],
       role
     );
     if (res.rows.length === 0) throw new PatientCapacityError();

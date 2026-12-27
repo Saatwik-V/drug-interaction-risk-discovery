@@ -1,10 +1,11 @@
 /**
  * The demonstration interaction graph, as shown on the landing page.
  *
- * This is NOT invented data. It is a hand-copied mirror of the 10 :Drug nodes and
- * 9 :INTERACTS_WITH edges that database/neo4j/02_import.cypher loads into Neo4j.
- * tests/unit-ts/demo-graph.test.ts parses that Cypher file and fails if this
- * constant ever drifts from it. Severities come from the same file (DDInter /
+ * This is NOT invented data. It is a hand-copied mirror of the original 10 :Drug nodes and
+ * the 9 DDInter/MecDDI :INTERACTS_WITH edges between them (the first nodes and edges of the larger graph
+ * that database/neo4j/02_import.cypher loads into Neo4j, generated from data/curated).
+ * tests/unit-ts/demo-graph.test.ts compares it with the curated dataset and fails if this
+ * constant ever drifts from it. Severities come from the same data (DDInter /
  * MecDDI categories); the app does not make any severity up.
  */
 
@@ -49,10 +50,10 @@ export const DEMO_EDGES: DemoEdge[] = [
 ];
 
 /**
- * Paths the hero animation walks. warfarin and simvastatin have NO direct edge in
- * the graph: the 2-hop chain is the "hidden" interaction the product exists to find.
+ * Paths the hero animation walks. In each path the two end drugs have NO direct documented edge in the
+ * full graph, so the chain is the "hidden" interaction the product exists to find.
  */
 export const DEMO_PATHS: string[][] = [
   ['warfarin', 'amiodarone', 'simvastatin'],
-  ['warfarin', 'amiodarone', 'simvastatin', 'clarithromycin'],
+  ['aspirin', 'warfarin', 'amiodarone', 'simvastatin'],
 ];

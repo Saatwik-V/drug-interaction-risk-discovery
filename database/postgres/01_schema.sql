@@ -6,6 +6,7 @@
 -- ==============================================================================
 
 -- Drop tables in reverse dependency order if recreating disposable development schema
+DROP TABLE IF EXISTS audit_log CASCADE;
 DROP TABLE IF EXISTS assessment_findings CASCADE;
 DROP TABLE IF EXISTS risk_assessments CASCADE;
 DROP TABLE IF EXISTS prescriptions CASCADE;
@@ -71,6 +72,10 @@ CREATE TABLE ddi_pairs (
     CONSTRAINT uq_pair_endpoints UNIQUE (drug_a_id, drug_b_id)
 );
 
+-- One plain sentence on why the pair interacts. Added in v2; the application checks that the column
+-- exists before reading it, so an older database without it keeps working.
+ALTER TABLE ddi_pairs ADD COLUMN note TEXT;
+
 COMMENT ON TABLE ddi_pairs IS 'Master register of documented unordered interacting drug pairs';
 COMMENT ON CONSTRAINT ck_pair_canonical_ordering ON ddi_pairs IS 'Enforces drug_a_id < drug_b_id to prevent inverted duplicates and self-interactions';
 
@@ -128,6 +133,9 @@ CREATE TABLE patients (
     gender VARCHAR(20) NOT NULL,
     date_of_birth DATE NOT NULL,
     primary_condition VARCHAR(255),
+    -- The doctor whose panel the patient belongs to (a username from user_accounts; deliberately not a
+    -- foreign key because demo patients added by visitors have none). Added in v2, optional.
+    primary_doctor VARCHAR(100),
     is_synthetic BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_patient_mrn UNIQUE (mrn),
@@ -242,3 +250,21 @@ CREATE TABLE user_accounts (
 );
 
 COMMENT ON TABLE user_accounts IS 'User credentials and server-side RBAC authorization roles';
+
+-- ------------------------------------------------------------------------------
+-- 11. AUDIT LOG (APPEND-ONLY)
+-- ------------------------------------------------------------------------------
+-- Who did what: sign-ins, prescriptions added or removed, admin actions that were blocked in the public
+-- demo. role_doctor and role_admin can INSERT; nobody has UPDATE or DELETE (see 05_roles_rbac.sql).
+CREATE TABLE audit_log (
+    audit_id BIGSERIAL PRIMARY KEY,
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    actor VARCHAR(100) NOT NULL,
+    actor_role VARCHAR(20) NOT NULL,
+    action VARCHAR(60) NOT NULL,
+    entity_type VARCHAR(40),
+    entity_id VARCHAR(60),
+    detail JSONB
+);
+
+COMMENT ON TABLE audit_log IS 'Append-only record of sign-ins, prescription changes and blocked admin actions';
