@@ -62,18 +62,22 @@ test('--check exits 1 and names the stale files; exits 0 when current', () => {
 
 test('the PostgreSQL seed loads every drug, pair, patient and prescription of the dataset', () => {
   const sql = generatePostgresSeed(ds);
-  assert.equal((sql.match(/^\(\d+, '[^']*', (NULL|'[^']*'), /gm) ?? []).length >= ds.drugs.length, true);
+  assert.equal((sql.match(/^\(\d+, '[^']*', '[^']*'\)[,;]$/gm) ?? []).length, ds.drugs.length);
   assert.match(sql, /INSERT INTO ddi_pairs \(pair_id, drug_a_id, drug_b_id, note\)/);
-  for (const p of ds.interactions.slice(0, 5)) assert.ok(sql.includes(`(${p.pairId}, ${p.drugA}, ${p.drugB}, '`));
+  assert.equal((sql.match(/^\(\d+, \d+, \d+, (NULL|'[^']*')\)[,;]$/gm) ?? []).length, ds.interactions.length);
+  assert.equal((sql.match(/^\(\d+, '(Major|Moderate|Minor|Unknown)', 'DDInter', '[A-Z,]*'\)[,;]$/gm) ?? []).length, ds.interactions.length);
+  assert.equal((sql.match(/^\(\d+, 'DDInter', 'DDInter\d+', /gm) ?? []).length, ds.drugs.length);
   assert.equal((sql.match(/, 'ACTIVE', '/g) ?? []).length, ds.patients.reduce((n, p) => n + p.prescriptions.length, 0));
-  assert.match(sql, /'Curated educational subset'/);
+  assert.doesNotMatch(sql, /INSERT INTO ddi_mechanisms/);
+  assert.doesNotMatch(sql, /Affected (cellular|excretion|gastro|intra|organization)|Pharmacodynamic (additive|antagonistic)/);
+  assert.match(sql, /CC BY-NC-SA 4\.0/);
   assert.doesNotMatch(sql, /password_hash|bcrypt|\$2[aby]\$/);
 });
 
 test('the Neo4j import is one idempotent statement per kind of data and splits cleanly', () => {
   const cypher = generateNeo4jImport(ds);
   const statements = splitCypher(cypher);
-  assert.equal(statements.length, 9);
+  assert.equal(statements.length, 8 + Math.ceil(ds.interactions.length / PAIR_CHUNK));
   for (const s of statements) {
     assert.match(s, /\bMERGE\b/);
     assert.doesNotMatch(s, /\bCREATE\s+[(\[]/, 'MERGE only, so running it twice changes nothing');
