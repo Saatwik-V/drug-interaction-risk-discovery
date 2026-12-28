@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus, Search, Trash2 } from 'lucide-react';
@@ -12,7 +12,7 @@ import Stat from '@/components/ui/Stat';
 import SegmentedTabs from '@/components/ui/SegmentedTabs';
 import ControlGroup from '@/components/ui/ControlGroup';
 import { useToast } from '@/components/ui/Toast';
-import { api, type AlertRow, type Patient, type PatientRisk, type SessionUser } from '@/lib/ui/api';
+import { api, ApiFailure, type AlertRow, type Patient, type PatientRisk, type SessionUser } from '@/lib/ui/api';
 import { errorMessage } from '@/lib/ui/error-message';
 import { normalizeSeverity, severityRank } from '@/lib/ui/graph/severity';
 
@@ -81,6 +81,18 @@ function Dashboard() {
   const [addOpen, setAddOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ id: number; name: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // Patients nobody has screened yet are screened once, in the background, so no card is left empty on a first visit.
+  const [waiting, setWaiting] = useState<Set<number>>(new Set());
+  const [autoTotal, setAutoTotal] = useState(0);
+  const [autoStopped, setAutoStopped] = useState(false);
+  const autoStarted = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     setError(null);
@@ -100,6 +112,47 @@ function Dashboard() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load once on mount
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (autoStarted.current || alerts === null || !user || user.role !== 'DOCTOR' || allPatients.length === 0) return;
+    autoStarted.current = true;
+    const have = new Set(alerts.map((a) => a.patient_id));
+    const mine = allPatients.filter((p) => p.primary_doctor === user.username);
+    const todo = [...mine, ...allPatients.filter((p) => p.primary_doctor !== user.username)].filter((p) => !p.risk && !have.has(p.patient_id));
+    if (todo.length === 0) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- starts the one-time background screening once the panel and saved screenings are known */
+    setAutoTotal(todo.length);
+    setWaiting(new Set(todo.map((p) => p.patient_id)));
+    /* eslint-enable react-hooks/set-state-in-effect */
+    void (async () => {
+      let done = 0;
+      for (const p of todo) {
+        if (!alive.current) return;
+        try {
+          await api.analyze(p.patient_id, 3, 'Screened automatically when the dashboard first loaded');
+        } catch (e) {
+          // A saved-screenings cap is not a reason to stop; anything else (the graph database is down, the session ended) is.
+          if (!(e instanceof ApiFailure && e.status === 409)) {
+            if (alive.current) setAutoStopped(true);
+            break;
+          }
+        }
+        done++;
+        if (!alive.current) return;
+        setWaiting((w) => {
+          const n = new Set(w);
+          n.delete(p.patient_id);
+          return n;
+        });
+        if (done % 2 === 0) api.alerts().then((rows) => alive.current && setAlerts(rows)).catch(() => undefined);
+      }
+      const rows = await api.alerts().catch(() => null);
+      if (alive.current) {
+        if (rows) setAlerts(rows);
+        setWaiting(new Set());
+      }
+    })();
+  }, [alerts, user, allPatients]);
 
   // A doctor sees their own panel first; the whole practice is one click away.
   const panelMine = useMemo(() => (user?.role === 'DOCTOR' ? allPatients.filter((p) => p.primary_doctor === user.username) : []), [allPatients, user]);
@@ -178,6 +231,14 @@ function Dashboard() {
             {user ? `Signed in as ${user.fullName || user.username}. ` : ''}
             {loading ? 'Loading the panel.' : `${patients.length} synthetic ${patients.length === 1 ? 'patient' : 'patients'}, ${screened} screened. Highest risk first.`}
           </p>
+          {waiting.size > 0 && (
+            <p className="small muted" role="status" data-testid="auto-screen">
+              Screening each patient for the first time: {autoTotal - waiting.size} of {autoTotal} done. The numbers below fill in as it goes.
+            </p>
+          )}
+          {autoStopped && waiting.size > 0 && (
+            <p className="small muted" role="status">Some patients could not be screened just now. Open a patient to screen them.</p>
+          )}
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}><Plus size={15} /> Add synthetic patient</button>
       </div>
@@ -311,12 +372,12 @@ function Dashboard() {
                       {r.major + r.moderate + r.minor === 0 && <span className="muted small">None found</span>}
                     </>
                   ) : (
-                    <span className="muted small">Not screened yet</span>
+                    <span className="muted small">{waiting.has(p.patient_id) && !autoStopped ? 'Screening now' : 'Not screened yet'}</span>
                   )}
                 </div>
                 <div className="pcard-foot">
                   <span>
-                    {r ? (r.hidden > 0 ? <><strong className="tabular">{r.hidden}</strong> hidden {r.hidden === 1 ? 'pathway' : 'pathways'}, longest {r.longestHop} hops</> : 'No hidden pathways') : 'Not screened'}
+                    {r ? (r.hidden > 0 ? <><strong className="tabular">{r.hidden}</strong> hidden {r.hidden === 1 ? 'pathway' : 'pathways'}, longest {r.longestHop} hops</> : 'No hidden pathways') : waiting.has(p.patient_id) && !autoStopped ? 'Screening now' : 'Not screened'}
                   </span>
                   <span className="pcard-actions">
                     <button type="button" className="btn btn-ghost btn-sm pcard-del" aria-label={`Delete ${p.full_name}`} onClick={() => setPendingDelete({ id: p.patient_id, name: p.full_name })}><Trash2 size={14} /></button>

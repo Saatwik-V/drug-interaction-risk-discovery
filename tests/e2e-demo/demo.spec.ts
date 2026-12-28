@@ -30,6 +30,18 @@ test.describe('public demo', () => {
     await expect(page.getByTestId('demo-banner')).toBeVisible();
   });
 
+  test('patients nobody has screened are screened on the first dashboard visit, so no card is left empty', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByTestId('demo-fill').click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.waitForURL('**/dashboard');
+    // the progress line appears while the first screenings run (it may already be gone on a fast machine), then goes away
+    await expect(page.getByTestId('auto-screen')).toHaveCount(0, { timeout: 120_000 });
+    await expect(page.getByTestId('patient-row').first()).toBeVisible();
+    await expect(page.getByText('Not screened yet')).toHaveCount(0);
+    await expect(page.getByText('Screening now')).toHaveCount(0);
+  });
+
   test('when the patient cap is reached the Add patient form shows the friendly demo message', async ({ page }) => {
     await page.goto('/login');
     await page.getByTestId('demo-fill').click();
