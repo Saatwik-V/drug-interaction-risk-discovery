@@ -11,8 +11,8 @@ single source of truth for the shapes (additive changes only).
 |---|---|---|
 | Drugs | 10 | 343 |
 | Documented pairs | 9 | 20,217 (DDInter, with its own severity; 11,684 are "unrated") |
-| Enzymes, transporters, effects | none | 10 targets, 171 drug-to-target roles (curated, labelled as such, kept apart from DDInter) |
-| Synthetic patients | 4 | 36, 215 prescriptions (3 to 9 medicines each, 6 on average) |
+| Enzymes, transporters, effects | none | 10 targets, 169 drug-to-target roles (curated, labelled as such, kept apart from DDInter) |
+| Synthetic patients | 4 | 36, 213 prescriptions (2 to 9 medicines each, 6 on average) |
 | Demo logins | `demo_doctor` (and the private `admin`) | `demo_doctor`, `dr_iyer`, `dr_okafor`, `dr_lindqvist` (doctors), `demo_admin` (read-only administrator) |
 | New tables and columns | | `patients.primary_doctor`, `ddi_pairs.note`, `audit_log` |
 
@@ -74,7 +74,7 @@ Same input gives the same bytes: no timestamps, stable ordering.
 ### The enzyme and transporter layer (curated, not DDInter)
 
 `data/curated/targets.json` and `roles.json`: 6 CYP enzymes (3A4, 2C9, 2C19, 2D6, 1A2, 2C8), 4 transporters (P-gp, OATP1B1, BCRP, OCT2/MATE) and one shared clinical effect (QT prolongation),
-with 171 drug-to-target roles (substrate, inhibitor, inducer, QT-prolonging). It is a **small set of widely documented major substrate, inhibitor and inducer relationships** written from general
+with 169 drug-to-target roles (substrate, inhibitor, inducer, QT-prolonging). It is a **small set of widely documented major substrate, inhibitor and inducer relationships** written from general
 pharmacology knowledge (standard drug-interaction tables, labels and the CredibleMeds QT list), labelled everywhere **"Curated pharmacology knowledge (not from DDInter)"**, and kept in separate
 nodes and relationship types, so a DDInter edge can never be confused with a curated one. A drug is only included where the relationship is well established; where I was not confident it is omitted
 rather than guessed. It is not a complete or authoritative pharmacology reference.

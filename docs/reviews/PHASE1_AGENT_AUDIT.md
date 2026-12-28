@@ -1,5 +1,7 @@
 # Phase 1 — Independent Agent Self-Audit, Corrections, and Pre-Handoff Verification
 
+> **Historical record.** This describes an earlier course preprocessing run over raw files that are not in this repository (licensing). MecDDI is all rights reserved: none of its data, categories or derived pairs is committed, seeded or shown in the demo. The public demo uses only the DDInter subset in `data/ddinter-subset/` (CC BY-NC-SA 4.0). Figures below describe that earlier run, not committed data.
+
 **Project Title:** Patient-Specific Multi-Hop Drug Interaction Risk Discovery  
 **Course Context:** PES University — DBMS Experiential Learning Level 3 (August–December 2026)  
 **Date of Audit:** October 18, 2026  

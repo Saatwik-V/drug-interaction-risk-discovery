@@ -96,8 +96,8 @@ In SQL a three-step search needs repeated self-joins or a recursive query. In Ne
 
 | Stage | Size |
 |---|---|
-| Preprocessing of the DDInter and MecDDI sources (about 419 thousand raw records) | 219,040 canonical interaction pairs over 1,968 drugs, 0 invariant violations ([audit report](docs/reviews/PHASE1_AGENT_AUDIT.md)) |
-| Demo databases seeded by this repository | 343 drugs, 20,217 interaction pairs (a DDInter subset: 1,298 Major, 6,529 Moderate, 706 Minor, 11,684 unrated), 36 synthetic patients with 215 prescriptions; a small curated enzyme and transporter layer for hypotheses |
+| Earlier course preprocessing run over the DDInter and MecDDI sources (about 419 thousand raw records; historical, not part of the demo) | 219,040 canonical interaction pairs over 1,968 drugs, 0 invariant violations ([audit report](docs/reviews/PHASE1_AGENT_AUDIT.md)) |
+| Demo databases seeded by this repository | 343 drugs, 20,217 interaction pairs (a DDInter subset: 1,298 Major, 6,529 Moderate, 706 Minor, 11,684 unrated), 36 synthetic patients with 213 prescriptions; a small curated enzyme and transporter layer for hypotheses |
 
 The preprocessing figures come from the recorded pipeline run; the raw CSVs are not in this repository (licensing), so that run was not repeated for this README.
 Only the DDInter subset (CC BY-NC-SA 4.0, in its own directory with its own notice: [data/ddinter-subset/NOTICE.md](data/ddinter-subset/NOTICE.md)) is in the demo and in this repository. Nothing derived from MecDDI (all rights reserved) is committed or shown. Details, provenance and how to rebuild the subset: [docs/08-v2-data-and-api.md](docs/08-v2-data-and-api.md).
@@ -198,11 +198,11 @@ docs/           numbered guides (00-05), security, concepts map, course document
 
 ## Credits
 
-PES University DBMS Experiential Learning Level 3 course project. Data: DDInter (CC BY-NC-SA 4.0) and MecDDI (educational and non-commercial research use).
+PES University DBMS Experiential Learning Level 3 course project. Data in the demo: a subset of DDInter (CC BY-NC-SA 4.0; Xiong G, et al., *Nucleic Acids Research* 50(D1):D1200-D1207, 2022). MecDDI was only used in the earlier course preprocessing work; nothing derived from it is in this repository or the demo.
 The security hardening, redesign and test work is listed change by change in [docs/02-what-changed.md](docs/02-what-changed.md).
 
 ## Licence
 
-Code: MIT, see [LICENSE](LICENSE). The datasets keep their own terms (DDInter is CC BY-NC-SA 4.0, MecDDI is for educational and non-commercial research use) and are not covered by the MIT licence.
+Code: MIT, see [LICENSE](LICENSE). The DDInter subset keeps its own terms (CC BY-NC-SA 4.0, see [data/ddinter-subset/LICENSE.md](data/ddinter-subset/LICENSE.md)) and is not covered by the MIT licence.
 
 <sub>An academic prototype on synthetic patients. It is not a clinical or prescribing tool. The MIT licence covers the code only.</sub>
