@@ -1,6 +1,6 @@
 import neo4j from 'neo4j-driver';
 import { runCypher } from './client';
-import type { EdgeType, GraphEdge, GraphNode, HypothesisFinding, NeighborhoodResponse, Severity } from '../contracts/v2';
+import type { CenterSummary, EdgeType, GraphEdge, GraphNode, HopSummary, HypothesisFinding, NeighborhoodResponse, Severity, SeverityFilterValue } from '../contracts/v2';
 
 /** Neo4j returns 64-bit Integer objects; convert to a JS number (safe for our small values). */
 export function toNum(val: unknown): number {
@@ -376,37 +376,158 @@ export async function findEnzymeHypotheses(activeDrugIds: number[]): Promise<Hyp
 }
 
 // -----------------------------------------------------------------------------
-// Neighbourhood exploration
+// Neighbourhood exploration: a ranked, budgeted story, not a dump
 // -----------------------------------------------------------------------------
 
 export const NEIGHBORHOOD_MAX_HOPS = 3;
 export const NEIGHBORHOOD_MAX_LIMIT = 300;
 export const NEIGHBORHOOD_MAX_CENTERS = 8;
+/** Direct interactions shown per searched drug at first, and the most "Show more" can reach. */
+export const NEIGHBORHOOD_DEFAULT_PER_CENTER = 12;
+export const NEIGHBORHOOD_MAX_PER_CENTER = 48;
+/** New drugs per parent drug at hops 2 and 3, and the most new drugs a whole hop may add. */
+export const NEIGHBORHOOD_PER_PARENT = [0, NEIGHBORHOOD_DEFAULT_PER_CENTER, 3, 2] as const; // index = hop (hop 1 is replaced by perCenter)
+export const NEIGHBORHOOD_HOP_CAP = [0, 0, 24, 16] as const; // hop 1 is perCenter x searched drugs
+/** The most drugs returned in all (searched drugs included), whatever the budgets add up to. */
+export const NEIGHBORHOOD_NODE_CEILING = 80;
+/** Room kept for hops 2 and 3 when a large hop-1 budget would otherwise use the whole ceiling. */
+const HOP_RESERVE = 20;
+/** Enzyme, transporter and effect nodes shown per searched drug (strongest roles first). */
+export const NEIGHBORHOOD_ROLES_PER_CENTER = 6;
+/** Most links drawn between drugs that are already shown (searched-drug pairs first, then by severity). */
+export const NEIGHBORHOOD_MAX_AMONG_EDGES = 60;
+export const NEIGHBORHOOD_MAX_ROLE_EDGES = 40;
+export const DEFAULT_SEVERITIES: SeverityFilterValue[] = ['Major', 'Moderate'];
+export const ALL_SEVERITY_VALUES: SeverityFilterValue[] = ['Major', 'Moderate', 'Minor', 'Unrated'];
+
+const KNOWN_SEVERITIES = ['Major', 'Moderate', 'Minor'];
 
 /**
- * The edges that touch the current frontier, in both directions. The frontier is given as three id lists so it
- * works on a graph seeded before v2 (which has no `uid` property). LIMIT is a validated integer written into the
- * text: the driver sends JavaScript numbers as floats, which LIMIT rejects.
+ * The severity filter written once and shared by every neighbourhood query. `$severities` holds the wanted names
+ * among Major / Moderate / Minor and `$includeUnrated` says whether pairs with no (or an unknown) severity count.
  */
-export function buildNeighborhoodCypher(limit: number): string {
-  if (!Number.isInteger(limit) || limit < 1 || limit > NEIGHBORHOOD_MAX_LIMIT) {
-    throw new RangeError(`limit must be an integer between 1 and ${NEIGHBORHOOD_MAX_LIMIT}.`);
-  }
+const sevFilter = (rel: string) =>
+  `(${rel}.severity_level IN $severities OR ($includeUnrated AND NOT coalesce(${rel}.severity_level, '') IN ['Major', 'Moderate', 'Minor']))`;
+
+/** Major first, then Moderate, Minor, and everything without a severity last. Used for ranking inside the queries. */
+const sevRank = (rel: string) => `CASE ${rel}.severity_level WHEN 'Major' THEN 0 WHEN 'Moderate' THEN 1 WHEN 'Minor' THEN 2 ELSE 3 END`;
+
+/** The query parameters that carry a severity filter. */
+export function severityParams(values: SeverityFilterValue[]): { severities: string[]; includeUnrated: boolean } {
+  return { severities: values.filter((v) => v !== 'Unrated'), includeUnrated: values.includes('Unrated') };
+}
+
+function assertInt(name: string, v: number, min: number, max: number) {
+  if (!Number.isInteger(v) || v < min || v > max) throw new RangeError(`${name} must be an integer between ${min} and ${max}.`);
+}
+
+/** The columns every neighbourhood query returns, so one mapper (mapNeighborhoodRow) reads them all. */
+const ROW_TAIL = (from: string, to: string, rel: string) => `
+      labels(${from}) AS from_labels, ${from}.drug_id AS from_drug_id, null AS from_target_id, null AS from_effect_id,
+      labels(${to}) AS to_labels, ${to}.drug_id AS to_drug_id, null AS to_target_id, null AS to_effect_id,
+      ${to}.canonical_name AS to_name, ${to}.therapeutic_class AS to_class, null AS to_title,
+      startNode(${rel}) = ${from} AS forward,
+      type(${rel}) AS rel_type,
+      properties(${rel}) AS props`;
+
+/**
+ * The budgeted expansion of ONE hop: for every parent drug, its best `perParent` NEW neighbours, Major first.
+ *
+ *   UNWIND $parentIds ...      one row per parent already on screen (expansion only grows from shown drugs)
+ *   CALL { WITH p ... LIMIT }  a per-parent subquery: it reads that parent's own pairs once, drops drugs already
+ *                              shown ($seenIds), applies the severity filter, ranks (severity, then name, so the
+ *                              answer is deterministic) and keeps `perParent`. This is what stops a hub drug with
+ *                              ~290 pairs from eating the whole budget, and it never expands further than one hop.
+ *   ORDER BY ... LIMIT total   a final global rank and cut, so a hop never adds more than its drug cap.
+ *
+ * Cost: sum of the parents' degrees (at most ~60 parents), one query per hop. LIMITs are validated integers
+ * written into the text: the driver sends JavaScript numbers as floats, which LIMIT rejects.
+ */
+export function buildExpandCypher(perParent: number, total: number): string {
+  assertInt('perParent', perParent, 1, NEIGHBORHOOD_MAX_PER_CENTER);
+  assertInt('total', total, 1, 400);
   return `
-    MATCH (a)-[r]-(b)
-    WHERE ((a:Drug AND a.drug_id IN $drugIds) OR (a:Target AND a.target_id IN $targetIds) OR (a:Effect AND a.effect_id IN $effectIds))
-      AND type(r) IN ['INTERACTS_WITH', 'INHIBITS', 'INDUCES', 'SUBSTRATE_OF', 'PROLONGS_QT']
-    RETURN
-      labels(a) AS from_labels, a.drug_id AS from_drug_id, a.target_id AS from_target_id, a.effect_id AS from_effect_id,
-      labels(b) AS to_labels, b.drug_id AS to_drug_id, b.target_id AS to_target_id, b.effect_id AS to_effect_id,
-      b.canonical_name AS to_name, b.therapeutic_class AS to_class, b.name AS to_title,
-      startNode(r) = a AS forward,
+    UNWIND $parentIds AS parentId
+    MATCH (p:Drug {drug_id: parentId})
+    CALL {
+      WITH p
+      MATCH (p)-[r:INTERACTS_WITH]-(n:Drug)
+      WHERE NOT n.drug_id IN $seenIds
+        AND ${sevFilter('r')}
+      RETURN n, r, ${sevRank('r')} AS sev_rank
+      ORDER BY sev_rank ASC, n.canonical_name ASC
+      LIMIT ${perParent}
+    }
+    RETURN ${ROW_TAIL('p', 'n', 'r')}
+    ORDER BY sev_rank ASC, from_drug_id ASC, to_name ASC
+    LIMIT ${total}
+  `;
+}
+
+/** How many direct interactions each searched drug has, by severity (other searched drugs excluded): at most 4 rows per drug. */
+export const NEIGHBOR_COUNT_CYPHER = `
+    UNWIND $centerIds AS centerId
+    MATCH (c:Drug {drug_id: centerId})-[r:INTERACTS_WITH]-(n:Drug)
+    WHERE NOT n.drug_id IN $centerIds
+    RETURN centerId AS center_id,
+           CASE WHEN r.severity_level IN ['Major', 'Moderate', 'Minor'] THEN r.severity_level ELSE 'Unrated' END AS severity,
+           count(r) AS pairs
+    ORDER BY center_id ASC, severity ASC
+  `;
+
+const ROLE_RANK = `CASE WHEN r.strength = 'strong' THEN 0 WHEN type(r) = 'PROLONGS_QT' THEN 1 WHEN r.strength = 'moderate' THEN 2 WHEN r.contribution = 'major' THEN 3 ELSE 4 END`;
+const ROLE_TAIL = `
+      labels(d) AS from_labels, d.drug_id AS from_drug_id, null AS from_target_id, null AS from_effect_id,
+      labels(t) AS to_labels, null AS to_drug_id, t.target_id AS to_target_id, t.effect_id AS to_effect_id,
+      null AS to_name, null AS to_class, t.name AS to_title,
+      true AS forward,
       type(r) AS rel_type,
-      properties(r) AS props
-    ORDER BY CASE type(r) WHEN 'INTERACTS_WITH' THEN 0 ELSE 1 END ASC,
-             CASE r.severity_level WHEN 'Major' THEN 0 WHEN 'Moderate' THEN 1 ELSE 2 END ASC,
-             from_drug_id ASC, from_target_id ASC, from_effect_id ASC,
-             to_drug_id ASC, to_target_id ASC, to_effect_id ASC, rel_type ASC
+      properties(r) AS props`;
+
+/** The strongest enzyme, transporter and effect roles of each searched drug (per-drug LIMIT), so the graph shows why drugs may meet. */
+export function buildCenterRolesCypher(perCenter = NEIGHBORHOOD_ROLES_PER_CENTER): string {
+  assertInt('perCenter', perCenter, 1, 20);
+  return `
+    UNWIND $centerIds AS centerId
+    MATCH (d:Drug {drug_id: centerId})
+    CALL {
+      WITH d
+      MATCH (d)-[r:INHIBITS|INDUCES|SUBSTRATE_OF|PROLONGS_QT]->(t)
+      RETURN t, r, ${ROLE_RANK} AS role_rank
+      ORDER BY role_rank ASC, coalesce(t.name, '') ASC
+      LIMIT ${perCenter}
+    }
+    RETURN ${ROLE_TAIL}
+    ORDER BY role_rank ASC, from_drug_id ASC, to_title ASC
+  `;
+}
+
+/** Roles of any shown drug on the enzymes, transporters and effects that are already shown (shared routes become visible). */
+export function buildRolesAmongCypher(limit = NEIGHBORHOOD_MAX_ROLE_EDGES): string {
+  assertInt('limit', limit, 1, 200);
+  return `
+    MATCH (d:Drug)-[r:INHIBITS|INDUCES|SUBSTRATE_OF|PROLONGS_QT]->(t)
+    WHERE d.drug_id IN $drugIds
+      AND ((t:Target AND t.target_id IN $targetIds) OR (t:Effect AND t.effect_id IN $effectIds))
+    RETURN ${ROLE_TAIL}
+    ORDER BY ${ROLE_RANK} ASC, from_drug_id ASC, to_title ASC
+    LIMIT ${limit}
+  `;
+}
+
+/**
+ * Documented pairs between drugs that are ALREADY shown (this is what makes pathways visible). Pairs between two
+ * searched drugs come first and ignore the severity filter; the rest follow the filter, Major first. Bounded by LIMIT.
+ */
+export function buildAmongCypher(limit = NEIGHBORHOOD_MAX_AMONG_EDGES): string {
+  assertInt('limit', limit, 1, 200);
+  return `
+    MATCH (a:Drug)-[r:INTERACTS_WITH]-(b:Drug)
+    WHERE a.drug_id IN $drugIds AND b.drug_id IN $drugIds AND a.drug_id < b.drug_id
+    WITH a, b, r, (a.drug_id IN $centerIds AND b.drug_id IN $centerIds) AS between_centers
+    WHERE between_centers OR ${sevFilter('r')}
+    RETURN ${ROW_TAIL('a', 'b', 'r')}
+    ORDER BY between_centers DESC, ${sevRank('r')} ASC, from_drug_id ASC, to_drug_id ASC
     LIMIT ${limit}
   `;
 }
@@ -439,7 +560,7 @@ function nodeRef(labels: string[], drugId: unknown, targetId: string | null, eff
 }
 
 const EDGE_TYPES = new Set<string>(['INTERACTS_WITH', 'INHIBITS', 'INDUCES', 'SUBSTRATE_OF', 'PROLONGS_QT']);
-const SEVERITIES = new Set<string>(['Major', 'Moderate', 'Minor']);
+const SEVERITIES = new Set<string>(KNOWN_SEVERITIES);
 const STRENGTHS = new Set<string>(['strong', 'moderate', 'weak']);
 
 /** Turns one raw row into a node and an edge of the public shape. Returns null for rows it does not recognise. */
@@ -471,17 +592,32 @@ export const CENTER_LOOKUP_CYPHER =
   'MATCH (d:Drug) WHERE d.drug_id IN $drugIds RETURN d.drug_id AS drug_id, d.canonical_name AS canonical_name, d.therapeutic_class AS therapeutic_class ORDER BY drug_id ASC';
 
 export interface CenterCypherRow { drug_id: unknown; canonical_name: string; therapeutic_class: string | null }
+export interface NeighborCountRow { center_id: unknown; severity: string; pairs: unknown }
 
 export interface NeighborhoodOptions {
   /** Hypothesis edges between the centres (documented: false). Needs two or more drug centres. */
   includeHypotheses?: boolean;
+  /** Which documented pairs may be walked. Default Major and Moderate. Pairs between searched drugs ignore it. */
+  severities?: SeverityFilterValue[];
+  /** Direct interactions shown per searched drug (hop 1). Default 12, at most 48. */
+  perCenter?: number;
 }
 
+const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 /**
- * Breadth-first neighbourhood of one or more drugs, `hops` levels deep, at most `limit` edges. Each level is one
- * bounded query. A level's edges are added in rank order (documented pairs first, Major before Moderate), so a
- * truncated answer keeps the most important edges. With two or more centres, hypothesis edges (documented: false)
- * between the centres are added; they carry viaEnzyme and are never mixed up with documented pairs.
+ * Breadth-first neighbourhood of one or more drugs, `hops` levels deep, as a readable story:
+ *  - every hop is ONE bounded query (see buildExpandCypher) with a budget per parent drug, best severity first:
+ *    hop 1 `perCenter` (12) per searched drug, hop 2 three per hop-1 drug, hop 3 two per hop-2 drug;
+ *  - each hop also has a cap on the drugs it may add (perCenter x searched drugs, 24, 16) and the whole answer a ceiling of 80 drugs, so a
+ *    later hop is never starved by an earlier one the way a single global edge cap starves it;
+ *  - expansion grows only from drugs that are actually shown, and never re-adds a drug;
+ *  - links between drugs already shown are drawn afterwards (that is what reveals pathways), searched-drug pairs
+ *    first, bounded;
+ *  - the searched drugs' strongest enzyme, transporter and effect roles are added as small extra nodes;
+ *  - `hopSummary` and `centerSummary` report what was shown against what exists, so the UI never has to guess.
+ * About 8 to 10 small queries in all, none unbounded. With two or more searched drugs, hypothesis edges
+ * (documented: false) between them are added; they carry viaEnzyme and are never mixed up with documented pairs.
  */
 export async function getNeighborhood(
   centerDrugIds: number[],
@@ -489,55 +625,151 @@ export async function getNeighborhood(
   limit: number,
   options: NeighborhoodOptions = {}
 ): Promise<NeighborhoodResponse> {
-  if (!Number.isInteger(hops) || hops < 1 || hops > NEIGHBORHOOD_MAX_HOPS) throw new RangeError(`hops must be an integer between 1 and ${NEIGHBORHOOD_MAX_HOPS}.`);
-  const cypher = buildNeighborhoodCypher(limit);
+  assertInt('hops', hops, 1, NEIGHBORHOOD_MAX_HOPS);
+  assertInt('limit', limit, 1, NEIGHBORHOOD_MAX_LIMIT);
+  const perCenter = options.perCenter ?? NEIGHBORHOOD_DEFAULT_PER_CENTER;
+  assertInt('perCenter', perCenter, 1, NEIGHBORHOOD_MAX_PER_CENTER);
+  const severities = ALL_SEVERITY_VALUES.filter((v) => (options.severities ?? DEFAULT_SEVERITIES).includes(v));
+  if (!severities.length) throw new RangeError('At least one severity is required.');
+  const filter = severityParams(severities);
 
-  const centers = [...new Set(centerDrugIds)];
+  const requested = [...new Set(centerDrugIds)];
+  const centerRows = await runCypher<CenterCypherRow>(CENTER_LOOKUP_CYPHER, { drugIds: requested });
+  const known = new Map(centerRows.map((r) => [toNum(r.drug_id), r]));
+  const centers = requested.filter((id) => known.has(id));
+  const centerSet = new Set(centers);
+
+  const hopSummary: HopSummary[] = [];
+  const centerSummary: CenterSummary[] = [];
   const nodes = new Map<string, GraphNode>();
-  const edges = new Map<string, GraphEdge>();
+  const treeEdges: GraphEdge[] = [];
+  const roleEdges: GraphEdge[] = [];
+  const seen = new Set<number>(centers); // drugs on screen
+  let ceilingReached = false;
   let truncated = false;
-  let frontier = { drugIds: [...centers], targetIds: [] as string[], effectIds: [] as string[] };
-  const visited = new Set<string>(centers.map((id) => `drug:${id}`));
 
-  for (let hop = 1; hop <= hops; hop++) {
-    if (!frontier.drugIds.length && !frontier.targetIds.length && !frontier.effectIds.length) break;
-    const rows = await runCypher<NeighborhoodCypherRow>(cypher, frontier);
-    if (rows.length >= limit) truncated = true;
-    const next = { drugIds: [] as number[], targetIds: [] as string[], effectIds: [] as string[] };
+  if (centers.length) {
+    // 1. How many direct interactions each searched drug really has: the honest denominator for "12 of 97".
+    const counts = await runCypher<NeighborCountRow>(NEIGHBOR_COUNT_CYPHER, { centerIds: centers });
+    const bySeverity = new Map<number, Record<SeverityFilterValue, number>>();
+    for (const id of centers) bySeverity.set(id, { Major: 0, Moderate: 0, Minor: 0, Unrated: 0 });
+    for (const row of counts) {
+      const rec = bySeverity.get(toNum(row.center_id));
+      if (rec && row.severity in rec) rec[row.severity as SeverityFilterValue] = toNum(row.pairs);
+    }
+    const availableOf = (id: number) => severities.reduce((sum, s) => sum + bySeverity.get(id)![s], 0);
+    const shownBy = new Map<number, Set<number>>(centers.map((id) => [id, new Set<number>()]));
+
+    // 2. Hops. Each adds at most `cap` new drugs, and never more than the ceiling still leaves room for.
+    let parents = [...centers];
+    for (let hop = 1; hop <= hops && parents.length; hop++) {
+      const perParent = hop === 1 ? perCenter : NEIGHBORHOOD_PER_PARENT[hop];
+      const later = hop === 1 ? HOP_RESERVE : 0;
+      const room = Math.max(0, NEIGHBORHOOD_NODE_CEILING - seen.size - later);
+      const cap = Math.min(hop === 1 ? perCenter * centers.length : NEIGHBORHOOD_HOP_CAP[hop], room, 400);
+      const record: HopSummary = { hop, shown: 0, available: hop === 1 ? centers.reduce((n, id) => n + availableOf(id), 0) : null, perParent };
+      hopSummary.push(record);
+      if (cap < 1) { if (room < 1) ceilingReached = true; parents = []; continue; }
+      const rows = await runCypher<NeighborhoodCypherRow>(buildExpandCypher(perParent, Math.min(cap * perParent, 400)), { parentIds: parents, seenIds: [...seen], ...filter });
+      const added: number[] = [];
+      for (const row of rows) {
+        const m = mapNeighborhoodRow(row);
+        if (!m || m.to.kind !== 'drug' || m.from.kind !== 'drug') continue;
+        const toId = Number(m.to.uid.slice(5));
+        const fromId = Number(m.from.uid.slice(5));
+        if (!nodes.has(m.to.uid)) {
+          if (added.length >= cap) continue;
+          nodes.set(m.to.uid, { id: m.to.uid, kind: 'drug', label: m.to_label, hop, therapeuticClass: m.to_class });
+          added.push(toId);
+        }
+        treeEdges.push(m.edge);
+        if (hop === 1) shownBy.get(fromId)?.add(toId);
+      }
+      added.forEach((id) => seen.add(id));
+      record.shown = added.length;
+      if (seen.size >= NEIGHBORHOOD_NODE_CEILING) ceilingReached = true;
+      parents = added;
+    }
+    // A requested hop that never ran (no parents left) still reports honestly.
+    for (let hop = hopSummary.length + 1; hop <= hops; hop++) hopSummary.push({ hop, shown: 0, available: null, perParent: NEIGHBORHOOD_PER_PARENT[hop] });
+
+    for (const id of centers) {
+      const row = known.get(id)!;
+      centerSummary.push({ id: `drug:${id}`, label: row.canonical_name, shown: shownBy.get(id)!.size, available: availableOf(id), bySeverity: bySeverity.get(id)! });
+    }
+    const hop1 = hopSummary[0];
+    // "Not everything is shown" is true when a budget, the drug ceiling or (below) the link limit left something out.
+    if (hop1.available !== null && hop1.shown < hop1.available) truncated = true;
+    if (ceilingReached) truncated = true;
+    if (hopSummary.some((h) => h.hop > 1 && h.shown >= (h.hop === 2 ? NEIGHBORHOOD_HOP_CAP[2] : NEIGHBORHOOD_HOP_CAP[3]))) truncated = true;
+
+    // 3. The searched drugs' strongest enzyme, transporter and effect roles, then which shown drugs share them.
+    const roleRows = await runCypher<NeighborhoodCypherRow>(buildCenterRolesCypher(), { centerIds: centers });
+    const targetIds: string[] = [];
+    const effectIds: string[] = [];
+    for (const row of roleRows) {
+      const m = mapNeighborhoodRow(row);
+      if (!m || m.to.kind === 'drug') continue;
+      if (!nodes.has(m.to.uid)) {
+        nodes.set(m.to.uid, { id: m.to.uid, kind: m.to.kind, label: m.to_label, hop: 1 });
+        (m.to.kind === 'effect' ? effectIds : targetIds).push(m.to.uid.slice(m.to.kind.length + 1));
+      }
+      roleEdges.push(m.edge);
+    }
+    if (targetIds.length || effectIds.length) {
+      const more = await runCypher<NeighborhoodCypherRow>(buildRolesAmongCypher(), { drugIds: [...seen], targetIds, effectIds });
+      const have = new Set(roleEdges.map((e) => e.id));
+      for (const row of more) {
+        const m = mapNeighborhoodRow(row);
+        if (m && !have.has(m.edge.id)) { have.add(m.edge.id); roleEdges.push(m.edge); }
+      }
+    }
+  }
+
+  // 4. Links between drugs that are already shown: searched-drug pairs first (always), then by severity.
+  const amongEdges: GraphEdge[] = [];
+  if (centers.length) {
+    const rows = await runCypher<NeighborhoodCypherRow>(buildAmongCypher(), { drugIds: [...seen], centerIds: centers, ...filter });
     for (const row of rows) {
       const m = mapNeighborhoodRow(row);
       if (!m) continue;
-      if (edges.has(m.edge.id)) continue;
-      if (edges.size >= limit) { truncated = true; break; }
-      edges.set(m.edge.id, m.edge);
-      if (!nodes.has(m.to.uid)) {
-        nodes.set(m.to.uid, { id: m.to.uid, kind: m.to.kind, label: m.to_label, hop, ...(m.to.kind === 'drug' ? { therapeuticClass: m.to_class } : {}) });
-      }
-      if (!visited.has(m.to.uid)) {
-        visited.add(m.to.uid);
-        if (m.to.kind === 'drug') next.drugIds.push(Number(m.to.uid.slice(5)));
-        else if (m.to.kind === 'effect') next.effectIds.push(m.to.uid.slice(7));
-        else next.targetIds.push(m.to.uid.slice(m.to.kind.length + 1));
-      }
+      if (centerSet.has(Number(m.from.uid.slice(5))) && centerSet.has(Number(m.to.uid.slice(5)))) m.edge.betweenCenters = true;
+      amongEdges.push(m.edge);
     }
-    frontier = next;
+    if (rows.length >= NEIGHBORHOOD_MAX_AMONG_EDGES) truncated = true;
   }
 
-  // Centre nodes come from their own lookup, so they are named even when no edge reaches them.
-  const centerRows = await runCypher<CenterCypherRow>(CENTER_LOOKUP_CYPHER, { drugIds: centers });
-  const known = new Map(centerRows.map((r) => [toNum(r.drug_id), r]));
+  // Priority when the link limit bites: searched-drug pairs, the walk itself, other links among shown drugs, roles.
+  const ordered: GraphEdge[] = [];
+  const edgeIds = new Set<string>();
+  for (const e of [...amongEdges.filter((e) => e.betweenCenters), ...treeEdges, ...amongEdges.filter((e) => !e.betweenCenters), ...roleEdges]) {
+    if (edgeIds.has(e.id)) continue;
+    edgeIds.add(e.id);
+    ordered.push(e);
+  }
+  if (ordered.length > limit) truncated = true;
+  const edgeList = ordered.slice(0, limit);
+  // A link whose far end was cut by the limit must not point at a missing node.
+  const edgeNodeIds = new Set(edgeList.flatMap((e) => [e.source, e.target]));
+  let pruned = false;
+  for (const [uid] of nodes) if (!edgeNodeIds.has(uid)) { nodes.delete(uid); pruned = true; }
+  if (pruned) {
+    // The limit removed drugs: the summaries must describe what is actually returned.
+    for (const h of hopSummary) h.shown = [...nodes.values()].filter((n) => n.kind === 'drug' && n.hop === h.hop).length;
+    for (const c of centerSummary) {
+      c.shown = [...nodes.values()].filter((n) => n.kind === 'drug' && n.hop === 1 && edgeList.some((e) => e.type === 'INTERACTS_WITH' && ((e.source === c.id && e.target === n.id) || (e.target === c.id && e.source === n.id)))).length;
+    }
+  }
+
   const out: GraphNode[] = [];
   for (const id of centers) {
-    const row = known.get(id);
-    if (!row) continue;
+    const row = known.get(id)!;
     out.push({ id: `drug:${id}`, kind: 'drug', label: row.canonical_name, therapeuticClass: row.therapeutic_class ?? null, hop: 0 });
-    nodes.delete(`drug:${id}`);
   }
   out.push(...nodes.values());
 
-  const edgeList = [...edges.values()];
-  if (options.includeHypotheses && known.size >= 2) {
-    for (const h of await findEnzymeHypotheses([...known.keys()])) {
+  if (options.includeHypotheses && centers.length >= 2) {
+    for (const h of await findEnzymeHypotheses(centers)) {
       edgeList.push({
         id: `hyp:${h.perpetrator_id}>${h.victim_id}:${h.via.id}`,
         source: `drug:${h.perpetrator_id}`,
@@ -550,5 +782,17 @@ export async function getNeighborhood(
     }
   }
 
-  return { centers: out.filter((n) => n.hop === 0).map((n) => n.id), hops, nodes: out, edges: edgeList, truncated };
+  return {
+    centers: out.filter((n) => n.hop === 0).map((n) => n.id),
+    hops,
+    nodes: out,
+    edges: edgeList,
+    truncated,
+    severities,
+    perCenter,
+    nodeCeiling: NEIGHBORHOOD_NODE_CEILING,
+    ceilingReached,
+    hopSummary,
+    centerSummary,
+  };
 }

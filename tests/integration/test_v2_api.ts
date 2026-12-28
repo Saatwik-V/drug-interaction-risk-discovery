@@ -120,7 +120,14 @@ async function main() {
     console.log('\n>>> GET /api/graph/neighborhood');
     check((await api(D, '', '/api/graph/neighborhood?drugs=1')).status === 401, 'login required');
     const n1 = (await (await api(D, iyer, '/api/graph/neighborhood?drugs=1&hops=1&limit=300')).json()).data;
-    check(n1.centers[0] === 'drug:1' && n1.hops === 1 && n1.truncated === false, 'centres, hops and truncated are reported');
+    check(n1.centers[0] === 'drug:1' && n1.hops === 1 && n1.truncated === true, 'centres, hops and truncated are reported (warfarin has far more than 12 pairs, so the budget cuts it)');
+    check(n1.hopSummary.length === 1 && n1.hopSummary[0].shown === 12 && n1.hopSummary[0].available > 12 && n1.perCenter === 12 && n1.nodeCeiling === 80 && n1.severities.join() === 'Major,Moderate', 'hopSummary reports 12 shown of the real total, the budget, the ceiling and the default severity filter');
+    check(n1.centerSummary[0].label === 'warfarin' && n1.centerSummary[0].shown === 12 && n1.centerSummary[0].available === n1.hopSummary[0].available, 'centerSummary says how many of this drug\'s interactions are shown');
+    check(n1.edges.filter((e: { type: string; severity?: string }) => e.type === 'INTERACTS_WITH').every((e: { severity?: string }) => e.severity === 'Major' || e.severity === 'Moderate'), 'minor and unrated pairs are hidden unless asked for');
+    const nAll = (await (await api(D, iyer, '/api/graph/neighborhood?drugs=1&hops=1&severity=major,moderate,minor,unrated&perCenter=48')).json()).data;
+    check(nAll.hopSummary[0].shown === 48 && nAll.hopSummary[0].available > n1.hopSummary[0].available, 'severity=...,minor,unrated raises the available count, perCenter=48 raises what is shown');
+    const n3x = (await (await api(D, iyer, '/api/graph/neighborhood?drugs=1&hops=3')).json()).data;
+    check(n3x.hopSummary.length === 3 && n3x.hopSummary.every((h: { shown: number }) => h.shown > 0) && n3x.nodes.filter((n: { kind: string }) => n.kind === 'drug').length <= 80, 'three hops: every hop adds drugs (none is starved) and the 80-drug ceiling holds');
     check(n1.nodes.find((n: { id: string }) => n.id === 'drug:1').hop === 0 && n1.nodes.some((n: { kind: string }) => n.kind === 'enzyme'), 'the centre is hop 0 and enzymes appear as nodes');
     check(n1.edges.some((e: { type: string; documented: boolean; severity: string }) => e.type === 'INTERACTS_WITH' && e.documented && e.severity === 'Major'), 'documented interactions carry their severity');
     check(n1.edges.every((e: { documented: boolean }) => e.documented === true), 'a single-drug view contains documented edges only');
@@ -131,7 +138,7 @@ async function main() {
     const inferred = two.edges.filter((e: { documented: boolean }) => !e.documented);
     check(inferred.length >= 1 && inferred.every((e: { viaEnzyme: string }) => !!e.viaEnzyme), 'two drugs: inferred edges are marked documented:false and name the shared enzyme or transporter');
     check(two.edges.filter((e: { documented: boolean }) => e.documented).every((e: { id: string }) => !e.id.startsWith('hyp:')), 'documented edges are never inferred ones');
-    for (const bad of ['', 'drugs=abc', 'drugs=1&hops=4', 'drugs=1&hops=0', 'drugs=1&limit=0', 'drugs=1,2,3,4,5,6,7,8,9']) {
+    for (const bad of ['', 'drugs=abc', 'drugs=1&hops=4', 'drugs=1&hops=0', 'drugs=1&limit=0', 'drugs=1,2,3,4,5,6,7,8,9', 'drugs=1&severity=', 'drugs=1&severity=severe', 'drugs=1&perCenter=0', 'drugs=1&perCenter=49']) {
       check((await api(D, iyer, `/api/graph/neighborhood?${bad}`)).status === 400, `"${bad}" is a 400`);
     }
     check((await api(D, iyer, '/api/graph/neighborhood?drugs=99999')).status === 404, 'a drug that does not exist is a 404');

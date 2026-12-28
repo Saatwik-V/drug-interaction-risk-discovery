@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import neo4j from 'neo4j-driver';
 import {
-  buildChainCypher, buildNeighborhoodCypher, buildHypothesisExplanation, mapChainRow, mapHypothesisRow, mapNeighborhoodRow,
+  buildChainCypher, buildExpandCypher, buildAmongCypher, buildCenterRolesCypher, buildRolesAmongCypher, NEIGHBOR_COUNT_CYPHER, severityParams, buildHypothesisExplanation, mapChainRow, mapHypothesisRow, mapNeighborhoodRow,
   selectChains, selectHypotheses, ENZYME_HYPOTHESIS_CYPHER, QT_HYPOTHESIS_CYPHER, CHAIN_QUERY_LIMIT,
   MAX_CHAINS_PER_PAIR, MAX_CHAINS_TOTAL, type ChainCypherRow, type HypothesisCypherRow, type NeighborhoodCypherRow,
 } from '../../lib/neo4j/graph-service';
@@ -139,14 +139,38 @@ test('hypothesis selection removes duplicates and ranks strong enzyme inhibitors
   assert.equal(selectHypotheses(rows, 2).length, 2);
 });
 
-test('neighbourhood Cypher: bounded, literal LIMIT, works without a uid property (old graphs)', () => {
-  const q = buildNeighborhoodCypher(120).replace(/\s+/g, ' ').trim();
-  assert.match(q, /LIMIT 120$/);
-  assert.match(q, /a\.drug_id IN \$drugIds/);
-  assert.doesNotMatch(q, /\.uid/);
-  assert.throws(() => buildNeighborhoodCypher(0), RangeError);
-  assert.throws(() => buildNeighborhoodCypher(301), RangeError);
-  assert.throws(() => buildNeighborhoodCypher(1.5), RangeError);
+const flat = (q: string) => q.replace(/\s+/g, ' ').trim();
+
+test('neighbourhood Cypher: every query is bounded, per-parent LIMITs sit inside a subquery, nothing expands without limit', () => {
+  const x = flat(buildExpandCypher(3, 72));
+  assert.match(x, /^UNWIND \$parentIds AS parentId MATCH \(p:Drug \{drug_id: parentId\}\) CALL \{ WITH p MATCH \(p\)-\[r:INTERACTS_WITH\]-\(n:Drug\)/);
+  assert.match(x, /NOT n\.drug_id IN \$seenIds/);
+  assert.match(x, /ORDER BY sev_rank ASC, n\.canonical_name ASC LIMIT 3 \} RETURN/, 'the per-parent budget is inside the subquery');
+  assert.match(x, /LIMIT 72$/, 'and the hop total is the final LIMIT');
+  assert.match(x, /CASE r\.severity_level WHEN 'Major' THEN 0 WHEN 'Moderate' THEN 1 WHEN 'Minor' THEN 2 ELSE 3 END/, 'severity is ranked in the query');
+  assert.match(x, /r\.severity_level IN \$severities OR \(\$includeUnrated AND NOT coalesce\(r\.severity_level, ''\) IN \['Major', 'Moderate', 'Minor'\]\)/);
+  assert.doesNotMatch(x, /\*\d*\.\./, 'no variable-length expansion');
+  assert.doesNotMatch(x, /\.uid/, 'works on graphs seeded without a uid property');
+  assert.throws(() => buildExpandCypher(0, 10), RangeError);
+  assert.throws(() => buildExpandCypher(49, 10), RangeError);
+  assert.throws(() => buildExpandCypher(3, 0), RangeError);
+  assert.throws(() => buildExpandCypher(1.5, 10), RangeError);
+
+  assert.match(flat(buildAmongCypher(60)), /a\.drug_id < b\.drug_id .*WHERE between_centers OR \(r\.severity_level IN \$severities.*ORDER BY between_centers DESC.*LIMIT 60$/);
+  assert.match(flat(buildCenterRolesCypher(6)), /ORDER BY role_rank ASC, coalesce\(t\.name, ''\) ASC LIMIT 6 \} RETURN/);
+  assert.match(flat(buildRolesAmongCypher(40)), /d\.drug_id IN \$drugIds.*LIMIT 40$/);
+  for (const bad of [0, 201, 1.5]) {
+    assert.throws(() => buildAmongCypher(bad), RangeError);
+    assert.throws(() => buildRolesAmongCypher(bad), RangeError);
+  }
+  assert.throws(() => buildCenterRolesCypher(0), RangeError);
+  assert.match(flat(NEIGHBOR_COUNT_CYPHER), /count\(r\) AS pairs ORDER BY center_id ASC, severity ASC$/);
+});
+
+test('severity filter parameters', () => {
+  assert.deepEqual(severityParams(['Major', 'Moderate']), { severities: ['Major', 'Moderate'], includeUnrated: false });
+  assert.deepEqual(severityParams(['Minor', 'Unrated']), { severities: ['Minor'], includeUnrated: true });
+  assert.deepEqual(severityParams(['Unrated']), { severities: [], includeUnrated: true });
 });
 
 const nbRow = (over: Partial<NeighborhoodCypherRow>): NeighborhoodCypherRow => ({

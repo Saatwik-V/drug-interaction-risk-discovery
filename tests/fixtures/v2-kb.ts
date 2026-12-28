@@ -6,7 +6,7 @@
  * (the first nine are the ones in database/neo4j/02_import.cypher); the rest are widely documented
  * examples. It is a stand-in for the API, not a source of clinical truth.
  */
-import type { DemoAccountsResponse, GraphEdge, GraphNode, NeighborhoodResponse, Severity, SystemStatusResponse } from '../../lib/contracts/v2';
+import type { CenterSummary, DemoAccountsResponse, GraphEdge, GraphNode, HopSummary, NeighborhoodResponse, Severity, SeverityFilterValue, SystemStatusResponse } from '../../lib/contracts/v2';
 
 export interface KbDrug { id: number; name: string; cls: string }
 export interface KbInteraction { a: string; b: string; sev: Severity; mech: string; src: string }
@@ -140,40 +140,70 @@ export function assessDrugs(names: string[], maxHop = 3) {
   return { direct, paths, hypotheses };
 }
 
-export function neighborhood(drugIds: number[], hops: number, limit = 300): NeighborhoodResponse {
+const SEV_RANK: Record<string, number> = { Major: 0, Moderate: 1, Minor: 2 };
+
+/**
+ * A stand-in for GET /api/graph/neighborhood with the same shape and rules as the real one, on the small fixture
+ * graph: severity filter (default Major and Moderate), ranked hop 1 with a per-drug budget, hop caps, hopSummary
+ * and centerSummary. Searched-drug pairs are always kept. Not a model of the real data volumes.
+ */
+export function neighborhood(drugIds: number[], hops: number, limit = 300, opts: { severities?: string[]; perCenter?: number } = {}): NeighborhoodResponse {
+  const wanted = new Set(opts.severities ?? ['Major', 'Moderate']);
+  const perCenter = opts.perCenter ?? 12;
   const centres = drugIds.map((id) => byId.get(id)).filter(Boolean).map((d) => d!.name);
+  const centreSet = new Set(centres);
+  const passes = (sev: string) => wanted.has(sev);
+  const ranked = (name: string) => INTERACTIONS
+    .filter((i) => (i.a === name || i.b === name) && passes(i.sev))
+    .map((i) => ({ other: i.a === name ? i.b : i.a, sev: i.sev }))
+    .sort((x, y) => SEV_RANK[x.sev] - SEV_RANK[y.sev] || x.other.localeCompare(y.other));
   const hopOf = new Map<string, number>(centres.map((n) => [n, 0]));
-  let frontier = [...centres];
+  const hopSummary: HopSummary[] = [];
+  const centerSummary: CenterSummary[] = [];
+  let parents = [...centres];
   for (let h = 1; h <= hops; h++) {
-    const next: string[] = [];
-    for (const n of frontier) for (const m of adjacency.get(n) ?? []) if (!hopOf.has(m)) { hopOf.set(m, h); next.push(m); }
-    frontier = next;
+    const perParent = h === 1 ? perCenter : h === 2 ? 3 : 2;
+    const added: string[] = [];
+    for (const p of parents) {
+      for (const c of ranked(p).filter((c) => !hopOf.has(c.other)).slice(0, perParent)) {
+        if (!hopOf.has(c.other)) { hopOf.set(c.other, h); added.push(c.other); }
+      }
+    }
+    const available = h === 1 ? centres.reduce((n, c) => n + INTERACTIONS.filter((i) => (i.a === c || i.b === c) && passes(i.sev) && !centreSet.has(i.a === c ? i.b : i.a)).length, 0) : null;
+    hopSummary.push({ hop: h, shown: added.length, available, perParent });
+    parents = added;
+  }
+  for (const c of centres) {
+    const all = INTERACTIONS.filter((i) => (i.a === c || i.b === c) && !centreSet.has(i.a === c ? i.b : i.a));
+    const by = { Major: 0, Moderate: 0, Minor: 0, Unrated: 0 } as Record<SeverityFilterValue, number>;
+    for (const i of all) by[i.sev] += 1;
+    centerSummary.push({ id: `drug:${byName.get(c)!.id}`, label: c, shown: ranked(c).filter((x) => hopOf.get(x.other) === 1).length, available: all.filter((i) => passes(i.sev)).length, bySeverity: by });
   }
   const nodes: GraphNode[] = [];
-  const edges: GraphEdge[] = [];
-  const names = [...hopOf.keys()];
-  let truncated = false;
-  for (const n of names) {
-    if (nodes.length >= limit) { truncated = true; break; }
+  for (const [n, h] of hopOf) {
     const d = byName.get(n)!;
-    nodes.push({ id: `drug:${d.id}`, kind: 'drug', label: n, therapeuticClass: d.cls, hop: hopOf.get(n)! });
+    nodes.push({ id: `drug:${d.id}`, kind: 'drug', label: n, therapeuticClass: d.cls, hop: h });
   }
-  const have = new Set(nodes.map((n) => n.label));
+  const have = new Set(hopOf.keys());
+  const edges: GraphEdge[] = [];
   for (const i of INTERACTIONS) {
-    if (have.has(i.a) && have.has(i.b)) {
-      edges.push({ id: `e:${pairKey(i.a, i.b)}`, source: `drug:${byName.get(i.a)!.id}`, target: `drug:${byName.get(i.b)!.id}`, type: 'INTERACTS_WITH', documented: true, severity: i.sev, mechanisms: [i.mech], evidence: i.src });
+    const between = centreSet.has(i.a) && centreSet.has(i.b);
+    if (have.has(i.a) && have.has(i.b) && (between || passes(i.sev))) {
+      edges.push({ id: `e:${pairKey(i.a, i.b)}`, source: `drug:${byName.get(i.a)!.id}`, target: `drug:${byName.get(i.b)!.id}`, type: 'INTERACTS_WITH', documented: true, severity: i.sev, mechanisms: [i.mech], evidence: i.src, ...(between ? { betweenCenters: true } : {}) });
     }
   }
   const enzymeHop = new Map<string, number>();
   for (const l of ENZYME_LINKS) {
-    if (!have.has(l.drug)) continue;
-    const h = Math.min(hops, hopOf.get(l.drug)! + 1);
-    if (hops < 2 && !centres.includes(l.drug)) continue;
-    enzymeHop.set(l.enzyme, Math.min(enzymeHop.get(l.enzyme) ?? 9, h));
+    if (!centreSet.has(l.drug)) continue;
+    enzymeHop.set(l.enzyme, 1);
     edges.push({ id: `e:${l.drug}:${l.type}:${l.enzyme}`, source: `drug:${byName.get(l.drug)!.id}`, target: `enzyme:${l.enzyme}`, type: l.type, documented: true, evidence: 'Enzyme annotation' });
   }
   for (const [enz, h] of enzymeHop) nodes.push({ id: `enzyme:${enz}`, kind: 'enzyme', label: enz, hop: h });
-  return { centers: centres.map((n) => `drug:${byName.get(n)!.id}`), hops, nodes, edges, truncated };
+  const truncated = edges.length > limit || hopSummary[0].shown < (hopSummary[0].available ?? 0);
+  return {
+    centers: centres.map((n) => `drug:${byName.get(n)!.id}`), hops, nodes, edges: edges.slice(0, limit), truncated,
+    severities: (['Major', 'Moderate', 'Minor', 'Unrated'] as const).filter((s) => wanted.has(s)), perCenter, nodeCeiling: 80, ceilingReached: false, hopSummary, centerSummary,
+  };
 }
 
 /* ---------- people ---------- */
