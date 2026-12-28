@@ -2,17 +2,20 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, Minus, Pause, Play, Plus, Maximize2, SkipBack, SkipForward, Pin } from 'lucide-react';
+import { ChevronDown, Minus, Pause, Play, Plus, Maximize2, SkipBack, SkipForward, Pin, X } from 'lucide-react';
 import GraphCanvas from '@/components/graph/GraphCanvas';
 import SeverityPill, { SeverityGlyph } from '@/components/ui/SeverityPill';
 import VerifyOnDisk from '@/components/ui/VerifyOnDisk';
 import type { GraphEngine } from '@/lib/ui/graph/engine';
 import { edgeCaption } from '@/lib/ui/graph/engine';
-import { ALL_SEVERITIES, countModel, findingsAtHop, visibleView } from '@/lib/ui/graph/model';
+import { ALL_SEVERITIES, countModel, evidenceCounts, findingPasses, findingsAtHop, groupFindings, hopBreakdown, severityCounts, visibleView } from '@/lib/ui/graph/model';
 import type { Finding, GraphModel, Selection, VEdge, VNode, ViewMode } from '@/lib/ui/graph/types';
 import type { Severity } from '@/lib/contracts/v2';
-import { useHint } from '@/lib/ui/hints';
-import { SEVERITY_ORDER } from '@/lib/ui/graph/severity';
+import { useHint, useDismissed } from '@/lib/ui/hints';
+import SegmentedTabs from '@/components/ui/SegmentedTabs';
+import ToggleChip from '@/components/ui/ToggleChip';
+import ControlGroup from '@/components/ui/ControlGroup';
+import { SEVERITY_ORDER, severityRank } from '@/lib/ui/graph/severity';
 
 const esc = (v: string) => v.replace(/'/g, "''");
 
@@ -30,7 +33,9 @@ interface Props {
   timings?: { postgresMs: number; neo4jMs: number; totalMs: number };
 }
 
-const HOP_WORDS: Record<number, string> = { 1: 'direct pairs only', 2: 'one bridge', 3: 'two bridges' };
+const HOP_WORDS: Record<number, string> = { 1: 'direct pairs only', 2: 'pathways with one stop in between: another drug or a shared enzyme', 3: 'pathways with up to two stops in between' };
+
+const UNRATED_TIP = 'DDInter lists this pair as an interaction but gives it no severity. We show it as it is and do not guess one.';
 
 export default function HopGraph({ model, patientName, drugIds, maxHopSearched, graphStatus, pulseEdgeIds, pulseToken, timings }: Props) {
   const counts = useMemo(() => countModel(model), [model]);
@@ -52,6 +57,8 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
   const [severities, setSeverities] = useState<Set<Severity>>(new Set(ALL_SEVERITIES));
   const [showDocumented, setShowDocumented] = useState(true);
   const [showHypotheses, setShowHypotheses] = useState(true);
+  const [showUnrated, setShowUnrated] = useState(true);
+  const howto = useDismissed('howto');
   const [selected, setSelected] = useState<Selection>(null);
   const [activeFinding, setActiveFinding] = useState<string | null>(null);
   const [tab, setTab] = useState<'findings' | 'details' | 'query'>('findings');
@@ -61,7 +68,7 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
   const engineRef = useRef<GraphEngine | null>(null);
   const pendingPlay = useRef<Finding | null>(null);
 
-  const filters = useMemo(() => ({ severities, showDocumented, showHypotheses }), [severities, showDocumented, showHypotheses]);
+  const filters = useMemo(() => ({ severities, showDocumented, showHypotheses, showUnrated }), [severities, showDocumented, showHypotheses, showUnrated]);
   const view = useMemo(() => visibleView(model, hop, mode, filters), [model, hop, mode, filters]);
   const visibleFindings = useMemo(() => findingsAtHop(model, hop, mode, filters), [model, hop, mode, filters]);
 
@@ -142,9 +149,10 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
 
   /* ----- play pathway ----- */
   const playable = useMemo(() => {
+    // "The longest hidden pathway": documented chains first, the most links first, then the most severe.
     const chains = model.findings.filter((f) => f.edges.length >= 2);
-    const rank = (f: Finding) => (f.severity === 'Major' ? 3 : f.severity === 'Moderate' ? 2 : 1) * 10 + (f.kind === 'pathway' ? 5 : 0) - f.hop;
-    return [...chains].sort((a, b) => rank(b) - rank(a));
+    const rank = (f: Finding) => (f.kind === 'pathway' ? 1000 : 0) + f.edges.length * 100 + severityRank(f.severity) * 10;
+    return [...chains].sort((a, b) => rank(b) - rank(a) || a.title.localeCompare(b.title));
   }, [model]);
 
   const startPlay = useCallback(
@@ -158,12 +166,13 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
         setPlaying(true);
         setPlayStep(0);
       };
-      const needsHop = f.hop > hop || mode !== 'graph' || !filtersAllow(f, filters);
+      const needsHop = f.hop > hop || mode !== 'graph' || !findingPasses(f, filters);
       if (needsHop) {
         setHop(Math.max(hop, f.hop));
         setSeverities(new Set(ALL_SEVERITIES));
         setShowDocumented(true);
         setShowHypotheses(true);
+        setShowUnrated(true);
         pendingPlay.current = f;
       } else run();
     },
@@ -193,12 +202,26 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
 
   /* ----- derived text ----- */
   const description = `Graph of ${view.nodes.length} nodes and ${view.edges.length} links for ${patientName}. ${counts.pairwise} documented pairs and ${counts.hidden} indirect pathways in total. Use the findings list for the same information as text.`;
-  const hopNote = useMemo(() => {
-    if (mode === 'pairwise') return 'A pairwise lookup only checks each pair of prescribed drugs against the interaction table.';
-    if (hop === 1) return `Hop 1 shows the ${counts.perHop[1]} documented ${counts.perHop[1] === 1 ? 'pair' : 'pairs'} between prescribed drugs.`;
-    const f = counts.perHop[hop as 2 | 3];
-    return `Hop ${hop} added ${f} ${f === 1 ? 'pathway' : 'pathways'} and ${counts.nodesPerHop[hop as 2 | 3]} ${counts.nodesPerHop[hop as 2 | 3] === 1 ? 'node' : 'nodes'}.`;
-  }, [mode, hop, counts]);
+  const breakdown = useMemo(() => hopBreakdown(model, maxHop), [model, maxHop]);
+  const sevCounts = useMemo(() => severityCounts(model, hop, mode, filters), [model, hop, mode, filters]);
+  const evCounts = useMemo(() => evidenceCounts(model, hop, mode, filters), [model, hop, mode, filters]);
+  const unfiltered = useMemo(() => findingsAtHop(model, hop, mode).length, [model, hop, mode]);
+  const hasUnrated = sevCounts.Unrated > 0 || !showUnrated;
+  const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  /** One line that always says what the picture and the list show, built from the same numbers as the tabs. */
+  const caption = useMemo(() => {
+    const n = visibleFindings.length;
+    const directShown = visibleFindings.filter((f) => f.kind === 'direct').length;
+    const hiddenShown = n - directShown;
+    const cut = unfiltered - n;
+    const tail = cut > 0 ? ` ${cut} more ${cut === 1 ? 'is' : 'are'} switched off by the filters.` : '';
+    if (mode === 'pairwise') return `Showing ${plural(directShown, 'direct pair')}: the only kind a lookup table can find. The graph finds ${breakdown.hidden} more.${tail}`;
+    if (hiddenShown === 0) return `Showing ${plural(n, 'finding')}: ${plural(directShown, 'direct pair')} (a lookup table finds these).${hop < maxHop ? ' Open the next tab to follow the links one step further.' : ''}${tail}`;
+    return `Showing ${plural(n, 'finding')}: ${plural(directShown, 'direct pair')} (a lookup table finds these) plus ${plural(hiddenShown, 'hidden pathway')} that ${hiddenShown === 1 ? 'runs' : 'run'} through other drugs or a shared enzyme (only the graph finds these).${tail}`;
+  }, [visibleFindings, unfiltered, mode, hop, maxHop, breakdown.hidden]);
+  const stageNote = mode === 'pairwise'
+    ? `${plural(visibleFindings.length, 'direct pair')} shown`
+    : `${plural(view.nodes.length, 'drug or enzyme', 'drugs and enzymes')} and ${plural(view.edges.length, 'link')} shown`;
 
   const selectedNode = selected?.type === 'node' ? nodeById.get(selected.id) ?? null : null;
   const selectedEdge = selected?.type === 'edge' ? edgeById.get(selected.id) ?? null : null;
@@ -208,88 +231,87 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
   return (
     <section className="hopg" aria-label="Interaction graph" onPointerDownCapture={interact} onKeyDownCapture={interact}>
       <div className="hopg-main">
+        {!howto.dismissed && (
+          <aside className="hopg-howto" data-testid="howto" aria-label="How to read this graph">
+            <div>
+              <strong>How to read this</strong>
+              <ul>
+                <li><span className="lg-node lg-presc" aria-hidden="true" /> Circles with a pill are the patient&rsquo;s medicines.</li>
+                <li><span className="lg-edge lg-major" aria-hidden="true" /> Coloured lines are documented interactions: red Major, amber Moderate, blue Minor.</li>
+                <li><span className="lg-edge lg-hyp" aria-hidden="true" /> Dashed violet lines are enzyme hypotheses: not documented pairs.</li>
+                <li><span className="lg-node lg-bridge" aria-hidden="true" /> Grey rings are bridge drugs in the middle of a chain.</li>
+              </ul>
+            </div>
+            <button type="button" className="icon-btn" aria-label="Dismiss how to read this" onClick={howto.dismiss}><X size={14} /></button>
+          </aside>
+        )}
+
         <div className="hopg-bar" role="toolbar" aria-label="Graph controls">
-          <div className="hint-wrap" data-tour="hops">
-          {hopHint.show && <span className="hint-chip" aria-hidden="true">Try this</span>}
-          <div className="hopctl" role="group" aria-label="Hops to traverse">
-            {[1, 2, 3].map((h) => {
-              const disabled = h > maxHop || graphStatus === 'unavailable';
-              const cnt = counts.perHop[h as 1 | 2 | 3];
-              const on = mode === 'graph' && hop === h;
-              return (
-                <button
-                  key={h}
-                  type="button"
-                  className={`hopctl-btn${on ? ' on' : ''}`}
-                  aria-pressed={on}
-                  disabled={disabled}
-                  data-testid={`hop-${h}`}
-                  title={disabled ? 'This screening did not search that deep.' : `Hop ${h}: ${HOP_WORDS[h]}`}
-                  onClick={() => {
-                    interact();
-                    hopHint.used();
-                    setMode('graph');
-                    setHopTo(h);
-                  }}
-                >
-                  <span className="hopctl-n">{h} {h === 1 ? 'hop' : 'hops'}</span>
-                  <span className="hopctl-c">{disabled ? 'not searched' : `${cnt} found`}</span>
-                </button>
-              );
-            })}
-          </div>
-          </div>
-
-          <div className="seg" role="group" aria-label="What to show" data-tour="mode">
-            {modeHint.show && <span className="hint-dot" aria-hidden="true" />}
-            <button type="button" className={`seg-btn${mode === 'pairwise' ? ' on' : ''}`} aria-pressed={mode === 'pairwise'} data-testid="mode-pairwise" onClick={() => { interact(); modeHint.used(); stopPlay(); setMode('pairwise'); setActiveFinding(null); }}>
-              Pairwise lookup
-            </button>
-            <button type="button" className={`seg-btn${mode === 'graph' ? ' on' : ''}`} aria-pressed={mode === 'graph'} data-testid="mode-graph" onClick={() => { interact(); modeHint.used(); setMode('graph'); }}>
-              Graph
-            </button>
-          </div>
-
-          <div className="hopg-tools">
-            <button type="button" className="icon-btn" aria-label="Zoom out" onClick={() => engineRef.current?.zoomBy(0.8)}><Minus size={15} /></button>
-            <button type="button" className="icon-btn" aria-label="Zoom in" onClick={() => engineRef.current?.zoomBy(1.25)}><Plus size={15} /></button>
-            <button type="button" className="icon-btn" aria-label="Fit graph to view" onClick={() => engineRef.current?.fitView()}><Maximize2 size={15} /></button>
+          <ControlGroup label="How far the graph follows links" className="hopg-depth">
+            <div className="hint-wrap" data-tour="hops">
+              {hopHint.show && <span className="hint-chip" aria-hidden="true">Try this</span>}
+              <SegmentedTabs
+                label="How far the graph follows links"
+                size="lg"
+                value={mode === 'graph' ? hop : 0}
+                onChange={(h) => { interact(); hopHint.used(); setMode('graph'); setHopTo(h); }}
+                options={[1, 2, 3].map((h) => {
+                  const disabled = h > maxHop || graphStatus === 'unavailable';
+                  const n = h === 1 ? breakdown.direct : h === 2 ? breakdown.throughOne : breakdown.throughTwo;
+                  return {
+                    value: h,
+                    label: h === 1 ? 'Direct pairs' : h === 2 ? 'Through 1 other drug' : 'Through 2 other drugs',
+                    sub: disabled ? 'not searched' : h === 1 ? n : `+${n}`,
+                    disabled,
+                    testId: `hop-${h}`,
+                    title: disabled ? 'This screening did not search that deep.' : `${HOP_WORDS[h]}. ${h === 1 ? '' : 'The number is how many findings this step adds.'}`.trim(),
+                  };
+                })}
+              />
+            </div>
+          </ControlGroup>
+          <div className="hopg-bar-right">
+            <ControlGroup label="View">
+              <div className="hint-wrap" data-tour="mode">
+                {modeHint.show && <span className="hint-dot" aria-hidden="true" />}
+                <SegmentedTabs
+                  label="What to show"
+                  value={mode}
+                  onChange={(m) => { interact(); modeHint.used(); if (m === 'pairwise') { stopPlay(); setActiveFinding(null); } setMode(m); }}
+                  options={[
+                    { value: 'pairwise', label: 'Pairwise lookup', testId: 'mode-pairwise', title: 'What a lookup table finds: only documented pairs between two prescribed drugs.' },
+                    { value: 'graph', label: 'Graph', testId: 'mode-graph', title: 'Everything the graph finds, including hidden pathways.' },
+                  ]}
+                />
+              </div>
+            </ControlGroup>
           </div>
         </div>
 
-        <div className="hopg-filters" role="group" aria-label="Filters">
-          {SEVERITY_ORDER.map((s) => (
-            <button key={s} type="button" className={`chip chip-sev chip-${s.toLowerCase()}${severities.has(s) ? ' on' : ''}`} aria-pressed={severities.has(s)} onClick={() => toggleSeverity(s)}>
-              <SeverityGlyph severity={s} size={9} />
-              {s}
-            </button>
-          ))}
-          <span className="chip-sep" aria-hidden="true" />
-          <button type="button" className={`chip${showDocumented ? ' on' : ''}`} aria-pressed={showDocumented} onClick={() => setShowDocumented((v) => !v)}>
-            <i className="swatch swatch-solid" aria-hidden="true" />
-            Documented
-          </button>
-          <button type="button" className={`chip chip-hyp${showHypotheses ? ' on' : ''}`} aria-pressed={showHypotheses} onClick={() => setShowHypotheses((v) => !v)}>
-            <i className="swatch swatch-dash" aria-hidden="true" />
-            Hypothesis
-          </button>
-          <span className="hopg-spacer" />
+        <div className="hopg-captionrow">
+          <p className="hopg-caption-line" data-testid="hop-caption" aria-live="polite">{caption}</p>
           <button
             type="button"
-            className="btn btn-secondary btn-sm hint-host"
+            className="btn btn-secondary btn-sm hint-host hopg-play"
             data-tour="play"
             data-testid="play-pathway"
             disabled={!playable.length || graphStatus === 'unavailable'}
             onClick={() => { interact(); playHint.used(); if (playing) engineRef.current?.pausePlayback(); else startPlay(finding && finding.edges.length >= 2 ? finding : playable[0]); }}
-            title={playable.length ? 'Walk through the most serious chain, one step at a time' : 'No multi-step pathway to play for this regimen'}
+            title={playable.length ? 'Follow the longest hidden pathway one step at a time' : 'This regimen has no hidden pathway to play'}
           >
             {playing ? <Pause size={14} /> : <Play size={14} />}
-            {playing ? 'Pause' : 'Play pathway'}
+            {playing ? 'Pause' : 'Play the longest hidden pathway'}
             {playHint.show && !playing && <span className="hint-dot" aria-hidden="true" />}
           </button>
         </div>
 
         <div className="hopg-stage" data-testid="hop-stage">
+          <p className="hopg-caption" data-testid="stage-caption"><i aria-hidden="true" />{stageNote}</p>
+          <div className="hopg-tools" role="group" aria-label="Zoom">
+            <button type="button" className="icon-btn" aria-label="Zoom out" onClick={() => engineRef.current?.zoomBy(0.8)}><Minus size={15} /></button>
+            <button type="button" className="icon-btn" aria-label="Zoom in" onClick={() => engineRef.current?.zoomBy(1.25)}><Plus size={15} /></button>
+            <button type="button" className="icon-btn" aria-label="Fit graph to view" onClick={() => engineRef.current?.fitView()}><Maximize2 size={15} /></button>
+          </div>
           <GraphCanvas
             nodes={view.nodes}
             edges={view.edges}
@@ -341,17 +363,66 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
 
         <div className="hopg-counter" data-testid="pairwise-counter" aria-live="polite">
           <p className="hopg-counter-main">
-            A pairwise lookup finds <strong>{counts.pairwise}</strong>. The graph finds <strong>{counts.graph}</strong>.
+            A pairwise lookup finds <strong>{breakdown.lookup}</strong>. The graph finds <strong>{breakdown.total}</strong>.
           </p>
           <p className="hopg-counter-sub">
-            {counts.hidden > 0
-              ? `${counts.hidden} ${counts.hidden === 1 ? 'pathway is' : 'pathways are'} hidden from a table lookup${counts.hypotheses ? `, ${counts.hypotheses} of them ${counts.hypotheses === 1 ? 'a hypothesis' : 'hypotheses'} through a shared enzyme` : ''}. ${hopNote}`
-              : hopNote}
+            {breakdown.hidden > 0
+              ? `${breakdown.direct} direct ${breakdown.direct === 1 ? 'pair' : 'pairs'}${maxHop >= 2 ? ` + ${breakdown.throughOne} through 1 other drug` : ''}${maxHop >= 3 ? ` + ${breakdown.throughTwo} through 2 other drugs` : ''} = ${breakdown.total}. ${counts.hypotheses ? `${counts.hypotheses} of the hidden ${counts.hypotheses === 1 ? 'pathway is a hypothesis' : 'pathways are hypotheses'} through a shared enzyme. ` : ''}A table lookup cannot see the other ${breakdown.hidden}.`
+              : 'No pathway beyond the direct pairs was found.'}
           </p>
+          <p className="hopg-glossary"><strong>Words used here.</strong> A <em>hop</em> is one drug-to-drug link. A <em>hidden pathway</em> is a chain of links through other drugs. A <em>bridge drug</em> is a drug in the middle of such a chain.</p>
         </div>
       </div>
 
       <aside className="hopg-panel" aria-label="Findings and details">
+        <div className="hopg-filters" role="group" aria-label="Filters">
+          <ControlGroup label="Show severity">
+            {SEVERITY_ORDER.map((sv) => (
+              <ToggleChip
+                key={sv}
+                tone={sv === 'Major' ? 'major' : sv === 'Moderate' ? 'moderate' : 'minor'}
+                pressed={severities.has(sv)}
+                count={sevCounts[sv]}
+                icon={<SeverityGlyph severity={sv} size={9} />}
+                onToggle={() => toggleSeverity(sv)}
+                data-testid={`sev-${sv.toLowerCase()}`}
+              >
+                {sv}
+              </ToggleChip>
+            ))}
+            {hasUnrated && (
+              <ToggleChip tone="unrated" pressed={showUnrated} count={sevCounts.Unrated} title={UNRATED_TIP} icon={<SeverityGlyph severity="Unknown" size={9} />} onToggle={setShowUnrated} data-testid="sev-unrated">
+                No rating
+              </ToggleChip>
+            )}
+          </ControlGroup>
+          <ControlGroup label="Show evidence" hint="Documented means DDInter lists the pair. A hypothesis is only two drugs that share an enzyme.">
+            <ToggleChip
+              tone="documented"
+              pressed={showDocumented}
+              count={evCounts.documented}
+              title="Interactions that DDInter, a public database, documents."
+              icon={<i className="swatch swatch-solid" aria-hidden="true" />}
+              onToggle={setShowDocumented}
+              data-testid="ev-documented"
+            >
+              Documented in DDInter
+            </ToggleChip>
+            <ToggleChip
+              tone="hypothesis"
+              pressed={showHypotheses}
+              count={evCounts.hypotheses}
+              title="Two drugs share an enzyme or transporter, but no interaction between them is documented. A hypothesis for a clinician to review, never a documented fact."
+              icon={<i className="swatch swatch-dash" aria-hidden="true" />}
+              onToggle={setShowHypotheses}
+              data-testid="ev-hypothesis"
+            >
+              Enzyme hypothesis (not documented)
+            </ToggleChip>
+          </ControlGroup>
+        </div>
+
+
         <div className="tabs" role="tablist">
           {(['findings', 'details', 'query'] as const).map((t) => (
             <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls={`panel-${t}`} className={`tab${tab === t ? ' on' : ''}`} onClick={() => setTab(t)}>
@@ -394,13 +465,6 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
   );
 }
 
-function filtersAllow(f: Finding, filters: { severities: Set<Severity>; showDocumented: boolean; showHypotheses: boolean }) {
-  if (f.kind === 'hypothesis' && !filters.showHypotheses) return false;
-  if (f.kind !== 'hypothesis' && !filters.showDocumented) return false;
-  if (f.severity !== 'Unknown' && !filters.severities.has(f.severity)) return false;
-  return true;
-}
-
 function Legend() {
   return (
     <div className="hopg-legend" aria-hidden="true">
@@ -415,22 +479,43 @@ function Legend() {
   );
 }
 
+function RatingPill({ finding }: { finding: Finding }) {
+  if (finding.kind === 'hypothesis') return <span className="tag tag-hyp" title="No documented interaction exists between these two drugs. This is a hypothesis for review.">Not documented</span>;
+  if (finding.severity === 'Unknown') {
+    return (
+      <span className="sev-pill sev-unknown sev-sm" title={UNRATED_TIP}>
+        <SeverityGlyph severity="Unknown" size={8} />
+        No severity rating
+      </span>
+    );
+  }
+  return <SeverityPill severity={finding.severity} size="sm" />;
+}
+
 function FindingsList({ findings, activeId, onPick }: { findings: Finding[]; activeId: string | null; onPick: (f: Finding) => void }) {
-  if (!findings.length) return <p className="muted">Nothing matches these filters at this hop.</p>;
+  if (!findings.length) return <p className="muted">Nothing matches these filters at this depth.</p>;
+  const groups = groupFindings(findings);
   return (
-    <ul className="finding-list" data-testid="findings-list">
-      {findings.map((f) => (
-        <li key={f.id}>
-          <button type="button" className={`finding${activeId === f.id ? ' on' : ''}`} onClick={() => onPick(f)} aria-pressed={activeId === f.id}>
-            <span className={`finding-kind finding-kind-${f.kind}`}>
-              {f.kind === 'direct' ? 'Documented pair' : f.kind === 'pathway' ? `${f.hop} hops, documented links` : `Hypothesis through ${f.viaEnzyme ?? 'an enzyme'}`}
-            </span>
-            <span className="finding-title">{f.title.replace(/ to /g, ' \u2192 ')}</span>
-            <SeverityPill severity={f.severity === 'Unknown' ? 'Unrated' : f.severity} size="sm" />
-          </button>
-        </li>
+    <div className="finding-groups" data-testid="findings-list">
+      {groups.map((g) => (
+        <section key={g.key} aria-label={g.title}>
+          <h3 className="finding-group-title">{g.title} <span className="finding-group-n">{g.findings.length}</span></h3>
+          <ul className="finding-list">
+            {g.findings.map((f) => (
+              <li key={f.id}>
+                <button type="button" className={`finding${activeId === f.id ? ' on' : ''}`} onClick={() => onPick(f)} aria-pressed={activeId === f.id}>
+                  <span className={`finding-kind finding-kind-${f.kind}`}>
+                    {f.kind === 'direct' ? 'Documented pair' : f.kind === 'pathway' ? `${f.hop} hops, documented links` : `Hypothesis through ${f.viaEnzyme ?? 'an enzyme'}`}
+                  </span>
+                  <span className="finding-title">{f.title.replace(/ to /g, ' \u2192 ')}</span>
+                  <RatingPill finding={f} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   );
 }
 
