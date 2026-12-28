@@ -5,7 +5,7 @@
 // Patient-Specific Multi-Hop Drug Interaction Risk Discovery, PES University DBMS Level 3
 // 
 // Contents: 343 drugs, 20217 documented pairs, 10 enzymes/transporters,
-// 171 drug-to-target roles, 36 synthetic patients, 215 prescriptions.
+// 169 drug-to-target roles, 36 synthetic patients, 213 prescriptions.
 // Drugs, pairs and severities: a subset of DDInter (CC BY-NC-SA 4.0), see data/ddinter-subset/NOTICE.md.
 // Xiong G, et al. DDInter: an online drug-drug interaction database towards improving clinical decision-making and patient safety. Nucleic Acids Research 50(D1):D1200-D1207, 2022. CC BY-NC-SA 4.0.
 // Non-commercial educational use only. Enzyme/transporter roles: Curated pharmacology knowledge (not from DDInter).
@@ -409,8 +409,8 @@ SET n.uid = e.uid, n.name = e.name, n.description = e.description;
 
 UNWIND [
   {a: 1, b: 2, pair_id: 1, severity: "Major", atc: "A,B", note: "Additive bleeding risk: aspirin impairs platelet function while warfarin lowers clotting factors."},
-  {a: 1, b: 3, pair_id: 2, severity: "Major", atc: "B,R", note: "NSAIDs add platelet inhibition and gastric injury to warfarin and can raise INR."},
-  {a: 1, b: 4, pair_id: 3, severity: "Major", atc: "B", note: "Amiodarone inhibits warfarin metabolism (CYP2C9), so INR rises and the warfarin dose usually needs cutting by a third or more."},
+  {a: 1, b: 3, pair_id: 2, severity: "Major", atc: "B,R", note: "NSAIDs add platelet inhibition and gastric injury to warfarin, which raises bleeding risk."},
+  {a: 1, b: 4, pair_id: 3, severity: "Major", atc: "B", note: "Amiodarone inhibits warfarin metabolism (CYP2C9 and others), so INR rises and the warfarin dose usually needs a substantial reduction with close INR monitoring."},
   {a: 1, b: 5, pair_id: 4, severity: "Minor", atc: "A,B"},
   {a: 1, b: 6, pair_id: 5, severity: "Major", atc: "A,B"},
   {a: 1, b: 7, pair_id: 6, severity: "Unknown", atc: "B"},
@@ -583,7 +583,7 @@ UNWIND [
   {a: 1, b: 208, pair_id: 173, severity: "Minor", atc: "B"},
   {a: 1, b: 209, pair_id: 174, severity: "Moderate", atc: "B,D,H"},
   {a: 1, b: 210, pair_id: 175, severity: "Unknown", atc: "A,B"},
-  {a: 1, b: 211, pair_id: 176, severity: "Major", atc: "A,B,D,P", note: "Metronidazole inhibits warfarin metabolism and can raise INR markedly."},
+  {a: 1, b: 211, pair_id: 176, severity: "Major", atc: "A,B,D,P", note: "Metronidazole inhibits warfarin metabolism, so INR can rise and bleeding risk goes up."},
   {a: 1, b: 212, pair_id: 177, severity: "Unknown", atc: "B"},
   {a: 1, b: 213, pair_id: 178, severity: "Moderate", atc: "A,B"},
   {a: 1, b: 214, pair_id: 179, severity: "Unknown", atc: "B,D"},
@@ -704,7 +704,7 @@ UNWIND [
   {a: 2, b: 5, pair_id: 294, severity: "Unknown", atc: "A,B"},
   {a: 2, b: 6, pair_id: 295, severity: "Unknown", atc: "A,B"},
   {a: 2, b: 7, pair_id: 296, severity: "Minor", atc: "A,B"},
-  {a: 2, b: 8, pair_id: 297, severity: "Moderate", atc: "A,B", note: "NSAID-type effects on renal prostaglandins can blunt the ACE inhibitor and affect kidney function."},
+  {a: 2, b: 8, pair_id: 297, severity: "Moderate", atc: "A,B", note: "At analgesic doses, aspirin can inhibit renal prostaglandins, which may blunt the effect of the ACE inhibitor and affect kidney function; low-dose aspirin has little effect."},
   {a: 2, b: 9, pair_id: 298, severity: "Moderate", atc: "A,B"},
   {a: 2, b: 10, pair_id: 299, severity: "Unknown", atc: "A,B"},
   {a: 2, b: 11, pair_id: 300, severity: "Unknown", atc: "A,B"},
@@ -1261,7 +1261,7 @@ UNWIND [
   {a: 3, b: 341, pair_id: 851, severity: "Unknown", atc: "R"},
   {a: 3, b: 342, pair_id: 852, severity: "Unknown", atc: "R"},
   {a: 3, b: 343, pair_id: 853, severity: "Unknown", atc: "R"},
-  {a: 4, b: 5, pair_id: 854, severity: "Major", atc: "A", note: "Amiodarone raises simvastatin exposure (CYP3A4 and transport), increasing the risk of myopathy and rhabdomyolysis. Simvastatin is capped at 20 mg."},
+  {a: 4, b: 5, pair_id: 854, severity: "Major", atc: "A", note: "Amiodarone raises simvastatin exposure, increasing the risk of myopathy and rhabdomyolysis. Product labelling limits the simvastatin dose when it is combined with amiodarone."},
   {a: 4, b: 6, pair_id: 855, severity: "Major", atc: "A"},
   {a: 4, b: 12, pair_id: 856, severity: "Unknown", atc: "D"},
   {a: 4, b: 21, pair_id: 857, severity: "Unknown", atc: "A"},
@@ -1350,7 +1350,7 @@ UNWIND [
   {a: 4, b: 320, pair_id: 940, severity: "Moderate", atc: "B"},
   {a: 4, b: 321, pair_id: 941, severity: "Unknown", atc: "R"},
   {a: 4, b: 333, pair_id: 942, severity: "Unknown", atc: "A"},
-  {a: 5, b: 6, pair_id: 943, severity: "Major", atc: "A", note: "Clarithromycin strongly inhibits CYP3A4 and OATP1B1, multiplying simvastatin exposure. The combination is contraindicated."},
+  {a: 5, b: 6, pair_id: 943, severity: "Major", atc: "A", note: "Clarithromycin strongly inhibits CYP3A4 (and also OATP1B1), multiplying simvastatin exposure. The combination is contraindicated."},
   {a: 5, b: 7, pair_id: 944, severity: "Unknown", atc: "A"},
   {a: 5, b: 8, pair_id: 945, severity: "Unknown", atc: "A"},
   {a: 5, b: 9, pair_id: 946, severity: "Unknown", atc: "A"},
@@ -20773,7 +20773,7 @@ SET r.strength = x.strength;
 UNWIND [
   {drug: 48, target: "CYP3A4", strength: "strong"},
   {drug: 101, target: "CYP3A4", strength: "moderate"},
-  {drug: 252, target: "CYP3A4", strength: "moderate"},
+  {drug: 252, target: "CYP3A4", strength: "strong"},
   {drug: 283, target: "CYP2C19", strength: "moderate"},
   {drug: 283, target: "CYP2C9", strength: "moderate"},
   {drug: 283, target: "CYP3A4", strength: "strong"},
@@ -20795,7 +20795,6 @@ UNWIND [
   {drug: 7, target: "CYP2D6", contribution: "major"},
   {drug: 9, target: "CYP2D6", contribution: "major"},
   {drug: 10, target: "CYP2D6", contribution: "major", prodrug: true},
-  {drug: 10, target: "CYP3A4", contribution: "minor"},
   {drug: 16, target: "CYP3A4", contribution: "major"},
   {drug: 19, target: "CYP2C19", contribution: "major"},
   {drug: 19, target: "CYP2D6", contribution: "major"},
@@ -20858,7 +20857,6 @@ UNWIND [
   {drug: 267, target: "CYP2D6", contribution: "major"},
   {drug: 268, target: "CYP2D6", contribution: "major"},
   {drug: 272, target: "CYP3A4", contribution: "major"},
-  {drug: 274, target: "CYP2D6", contribution: "major"},
   {drug: 274, target: "CYP3A4", contribution: "major"},
   {drug: 282, target: "CYP2C8", contribution: "major"},
   {drug: 282, target: "CYP3A4", contribution: "major"},

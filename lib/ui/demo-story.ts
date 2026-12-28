@@ -8,11 +8,6 @@ import type { Assessment, CandidatePathway, DirectFinding } from '@/lib/ui/api';
 
 export const STORY_REGIMEN = ['warfarin', 'simvastatin', 'aspirin'];
 
-const mech: Record<string, string> = {
-  'warfarin|amiodarone': 'Pharmacokinetic: amiodarone inhibits warfarin metabolism',
-  'amiodarone|simvastatin': 'Pharmacokinetic: raised simvastatin exposure',
-  'aspirin|warfarin': 'Pharmacodynamic: additive bleeding risk',
-};
 const key = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 export function storyAssessment(): Assessment {
@@ -29,7 +24,7 @@ export function storyAssessment(): Assessment {
       const a = STORY_REGIMEN[i];
       const b = STORY_REGIMEN[j];
       const hit = DEMO_EDGES.find((e) => key(e.a, e.b) === key(a, b));
-      if (hit) direct.push({ drug_a_id: ids.get(a)!, drug_a_name: a, drug_b_id: ids.get(b)!, drug_b_name: b, severity_level: hit.severity, mechanism_categories: mech[key(a, b)] ?? null, evidence_sources: 'DDInter' });
+      if (hit) direct.push({ drug_a_id: ids.get(a)!, drug_a_name: a, drug_b_id: ids.get(b)!, drug_b_name: b, severity_level: hit.severity, mechanism_categories: null, evidence_sources: 'DDInter' });
     }
   }
   const paths: CandidatePathway[] = [];
@@ -39,7 +34,7 @@ export function storyAssessment(): Assessment {
       const sev = path.slice(0, -1).map((n, k) => sevOf(n, path[k + 1]));
       paths.push({
         drug_a_id: ids.get(path[0])!, drug_a_name: path[0], drug_b_id: ids.get(last)!, drug_b_name: last, hop_count: path.length - 1, nodes: [...path],
-        edge_severities: sev, edge_mechanisms: path.slice(0, -1).map((n, k) => (mech[key(n, path[k + 1])] ? [mech[key(n, path[k + 1])]] : [])),
+        edge_severities: sev, edge_mechanisms: path.slice(0, -1).map(() => []),
         edge_sources: sev.map(() => 'DDInter'), bridge_drugs: path.slice(1, -1),
       });
     }

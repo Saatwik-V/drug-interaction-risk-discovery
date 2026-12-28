@@ -7,9 +7,9 @@
     "drugs": 343,
     "pairs": 20217,
     "targets": 10,
-    "roleEdges": 171,
+    "roleEdges": 169,
     "patients": 36,
-    "prescriptions": 215,
+    "prescriptions": 213,
     "doctors": 4
   },
   "suites": [

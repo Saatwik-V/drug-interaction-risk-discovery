@@ -164,7 +164,7 @@ async function main() {
     const savedTotal = saved.rows.reduce((s, r) => s + r.n, 0);
     check(savedTotal === tb.direct_findings.length + tb.multi_hop_candidates.length && ids.length > 0, 'only documented findings are saved: hypotheses are shown, never stored as findings');
     const hypRisk = (await patientId('Marisol Quintero'));
-    const noPairs = await patientId('Kwabena Tran'); // six medicines, no documented pair of any severity among them
+    const noPairs = await patientId('Kwabena Tran'); // five medicines, no documented pair of any severity among them
     const clean = (await (await api(D, sessions['dr_okafor'], `/api/patients/${noPairs}/analyze-risk`, { method: 'POST', body: JSON.stringify({ maxHopDepth: 3 }) })).json()).data;
     check(clean.summary.direct_interaction_count === 0 && clean.multi_hop_candidates.length === 0 && clean.enzyme_hypotheses.length === 0 && clean.summary.max_severity_found === 'None', 'a clean patient has nothing');
     const noGraph = await api(down.base, downLogin.cookie, `/api/patients/${tomas}/analyze-risk`, { method: 'POST', body: JSON.stringify({ maxHopDepth: 3 }) });

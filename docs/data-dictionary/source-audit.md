@@ -1,5 +1,7 @@
 # Source Data Audit & Inventory Report
 
+> **Historical record.** This describes an earlier course preprocessing run over raw files that are not in this repository (licensing). MecDDI is all rights reserved: none of its data, categories or derived pairs is committed, seeded or shown in the demo. The public demo uses only the DDInter subset in `data/ddinter-subset/` (CC BY-NC-SA 4.0). Figures below describe that earlier run, not committed data.
+
 **Project:** Patient-Specific Multi-Hop Drug Interaction Risk Discovery  
 **Audit Date:** October 18, 2026  
 **Audited Datasets:** 8 DDInter CSVs (`data/raw/ddinter/`) & 9 MecDDI CSVs (`data/raw/mecddi/`)  

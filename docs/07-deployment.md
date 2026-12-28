@@ -90,7 +90,7 @@ You need: a GitHub account that owns the repository, a Vercel account, a Neon ac
    read-only queries, and writes `deploy.env.local`. The end of a good run looks like this (values vary):
    ```text
    Checking both databases with read-only queries
-     PostgreSQL: 343 drugs, 20217 documented interaction pairs, 36 patients, 215 prescriptions, 6 application accounts
+     PostgreSQL: 343 drugs, 20217 documented interaction pairs, 36 patients, 213 prescriptions, 6 application accounts
      Neo4j:      343 drugs, 20217 interaction edges
      app_doctor_user cannot read user_accounts: confirmed
    Done. The values are in deploy.env.local (permissions 600, git-ignored). Nothing secret was printed above.

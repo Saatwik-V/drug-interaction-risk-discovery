@@ -57,7 +57,7 @@
       {"drugId":191,"drug":"losartan","dosage":"100 mg","frequency":"Once daily","startDate":"2025-11-03","prescribedBy":"dr_iyer"},
       {"drugId":146,"drug":"hydrochlorothiazide","dosage":"12.5 mg","frequency":"Once daily","startDate":"2025-11-03","prescribedBy":"dr_iyer"},
       {"drugId":202,"drug":"metformin","dosage":"1000 mg","frequency":"Twice daily with meals","startDate":"2025-11-03","prescribedBy":"dr_iyer"},
-      {"drugId":5,"drug":"simvastatin","dosage":"40 mg","frequency":"Once daily at bedtime","startDate":"2025-11-03","prescribedBy":"dr_iyer"},
+      {"drugId":5,"drug":"simvastatin","dosage":"20 mg","frequency":"Once daily at bedtime","startDate":"2025-11-03","prescribedBy":"dr_iyer"},
       {"drugId":3,"drug":"ibuprofen","dosage":"400 mg","frequency":"Three times daily as needed","startDate":"2026-06-18","prescribedBy":"dr_iyer"}
   ]},
   {"patientId": 10, "mrn": "SYN-PAT-1010", "fullName": "Gideon Falk", "gender": "Male", "dateOfBirth": "1964-08-21", "primaryCondition": "Atrial fibrillation on sotalol, community-acquired pneumonia", "primaryDoctor": "dr_iyer", "origin": "curated","prescriptions":[
@@ -76,7 +76,7 @@
       {"drugId":218,"drug":"montelukast","dosage":"10 mg","frequency":"Once daily at night","startDate":"2026-02-05","prescribedBy":"dr_iyer"}
   ]},
   {"patientId": 12, "mrn": "SYN-PAT-1012", "fullName": "Arjun Valdez", "gender": "Male", "dateOfBirth": "1963-01-19", "primaryCondition": "Stable angina, erectile dysfunction, hyperlipidaemia", "primaryDoctor": "dr_iyer", "origin": "curated","prescriptions":[
-      {"drugId":163,"drug":"isosorbide mononitrate","dosage":"30 mg","frequency":"Once daily in the morning","startDate":"2026-01-09","prescribedBy":"dr_iyer"},
+      {"drugId":20,"drug":"amlodipine","dosage":"5 mg","frequency":"Once daily","startDate":"2026-01-09","prescribedBy":"dr_iyer"},
       {"drugId":299,"drug":"sildenafil","dosage":"50 mg","frequency":"As needed before activity","startDate":"2026-05-27","prescribedBy":"dr_iyer"},
       {"drugId":7,"drug":"metoprolol","dosage":"50 mg","frequency":"Once daily","startDate":"2026-01-09","prescribedBy":"dr_iyer"},
       {"drugId":2,"drug":"aspirin","dosage":"75 mg","frequency":"Once daily","startDate":"2026-01-09","prescribedBy":"dr_iyer"},
@@ -115,7 +115,7 @@
       {"drugId":240,"drug":"omeprazole","dosage":"20 mg","frequency":"Once daily","startDate":"2025-07-07","prescribedBy":"demo_doctor"},
       {"drugId":307,"drug":"sulfamethoxazole","dosage":"800 mg","frequency":"Twice daily for 3 days","startDate":"2026-12-14","prescribedBy":"demo_doctor"},
       {"drugId":329,"drug":"trimethoprim","dosage":"160 mg","frequency":"Twice daily for 3 days","startDate":"2026-12-14","prescribedBy":"demo_doctor"},
-      {"drugId":116,"drug":"famotidine","dosage":"20 mg","frequency":"Once daily at night","startDate":"2025-07-07","prescribedBy":"demo_doctor"}
+      {"drugId":132,"drug":"folic acid","dosage":"5 mg","frequency":"Once weekly, the day after methotrexate","startDate":"2025-07-07","prescribedBy":"demo_doctor"}
   ]},
   {"patientId": 17, "mrn": "SYN-PAT-1017", "fullName": "Julian Okonkwo-Reyes", "gender": "Male", "dateOfBirth": "1989-01-30", "primaryCondition": "Epilepsy (controlled), allergic asthma", "primaryDoctor": "demo_doctor", "origin": "curated","prescriptions":[
       {"drugId":176,"drug":"levetiracetam","dosage":"500 mg","frequency":"Twice daily","startDate":"2024-09-10","prescribedBy":"demo_doctor"},
@@ -144,7 +144,6 @@
   {"patientId": 20, "mrn": "SYN-PAT-1020", "fullName": "Imogen Pereira-Walsh", "gender": "Female", "dateOfBirth": "1992-09-23", "primaryCondition": "Bipolar I disorder, lithium-related hypothyroidism", "primaryDoctor": "dr_okafor", "origin": "curated","prescriptions":[
       {"drugId":186,"drug":"lithium carbonate","dosage":"600 mg","frequency":"Twice daily","startDate":"2025-05-05","prescribedBy":"dr_okafor"},
       {"drugId":172,"drug":"lamotrigine","dosage":"100 mg","frequency":"Once daily","startDate":"2025-05-05","prescribedBy":"dr_okafor"},
-      {"drugId":331,"drug":"valproic acid","dosage":"500 mg","frequency":"Twice daily","startDate":"2026-06-30","prescribedBy":"dr_okafor"},
       {"drugId":272,"drug":"quetiapine","dosage":"200 mg","frequency":"At night","startDate":"2025-05-05","prescribedBy":"dr_okafor"},
       {"drugId":180,"drug":"levothyroxine","dosage":"75 mcg","frequency":"Once daily before breakfast","startDate":"2025-09-12","prescribedBy":"dr_okafor"},
       {"drugId":3,"drug":"ibuprofen","dosage":"400 mg","frequency":"As needed for headache","startDate":"2026-10-05","prescribedBy":"dr_okafor"}
@@ -180,19 +179,18 @@
       {"drugId":20,"drug":"amlodipine","dosage":"5 mg","frequency":"Once daily","startDate":"2025-09-22","prescribedBy":"dr_okafor"},
       {"drugId":30,"drug":"atorvastatin","dosage":"20 mg","frequency":"Once daily","startDate":"2025-09-22","prescribedBy":"dr_okafor"}
   ]},
-  {"patientId": 25, "mrn": "SYN-PAT-1025", "fullName": "Kwabena Tran", "gender": "Male", "dateOfBirth": "1990-05-18", "primaryCondition": "Chronic pain syndrome, insomnia, anxiety", "primaryDoctor": "dr_okafor", "origin": "curated","prescriptions":[
+  {"patientId": 25, "mrn": "SYN-PAT-1025", "fullName": "Kwabena Tran", "gender": "Male", "dateOfBirth": "1990-05-18", "primaryCondition": "Chronic pain syndrome, anxiety", "primaryDoctor": "dr_okafor", "origin": "curated","prescriptions":[
       {"drugId":245,"drug":"oxycodone","dosage":"10 mg","frequency":"Every 12 hours","startDate":"2026-02-09","prescribedBy":"dr_okafor"},
       {"drugId":16,"drug":"alprazolam","dosage":"0.5 mg","frequency":"Three times daily","startDate":"2026-02-09","prescribedBy":"dr_okafor"},
-      {"drugId":342,"drug":"zolpidem","dosage":"10 mg","frequency":"At night","startDate":"2026-02-09","prescribedBy":"dr_okafor"},
       {"drugId":136,"drug":"gabapentin","dosage":"600 mg","frequency":"Three times daily","startDate":"2026-02-09","prescribedBy":"dr_okafor"},
       {"drugId":98,"drug":"duloxetine","dosage":"60 mg","frequency":"Once daily","startDate":"2026-02-09","prescribedBy":"dr_okafor"},
       {"drugId":226,"drug":"naproxen","dosage":"500 mg","frequency":"Twice daily","startDate":"2026-02-09","prescribedBy":"dr_okafor"}
   ]},
-  {"patientId": 26, "mrn": "SYN-PAT-1026", "fullName": "Ingrid Solheim-Paz", "gender": "Female", "dateOfBirth": "1976-10-04", "primaryCondition": "Migraine prophylaxis, anxiety, mild asthma", "primaryDoctor": "dr_okafor", "origin": "curated","prescriptions":[
+  {"patientId": 26, "mrn": "SYN-PAT-1026", "fullName": "Ingrid Solheim-Paz", "gender": "Female", "dateOfBirth": "1976-10-04", "primaryCondition": "Migraine prophylaxis, anxiety, seasonal allergic rhinitis", "primaryDoctor": "dr_okafor", "origin": "curated","prescriptions":[
       {"drugId":109,"drug":"escitalopram","dosage":"10 mg","frequency":"Once daily","startDate":"2025-12-08","prescribedBy":"dr_okafor"},
       {"drugId":268,"drug":"propranolol","dosage":"40 mg","frequency":"Twice daily","startDate":"2025-12-08","prescribedBy":"dr_okafor"},
       {"drugId":247,"drug":"pantoprazole","dosage":"40 mg","frequency":"Once daily","startDate":"2025-12-08","prescribedBy":"dr_okafor"},
-      {"drugId":218,"drug":"montelukast","dosage":"10 mg","frequency":"Once daily at night","startDate":"2025-12-08","prescribedBy":"dr_okafor"}
+      {"drugId":189,"drug":"loratadine","dosage":"10 mg","frequency":"Once daily","startDate":"2025-12-08","prescribedBy":"dr_okafor"}
   ]},
   {"patientId": 27, "mrn": "SYN-PAT-1027", "fullName": "Eustace Pemberton", "gender": "Male", "dateOfBirth": "1943-01-13", "primaryCondition": "Atrial fibrillation, heart failure, osteoarthritis, chronic kidney disease", "primaryDoctor": "dr_lindqvist", "origin": "curated","prescriptions":[
       {"drugId":1,"drug":"warfarin","dosage":"3 mg","frequency":"Once daily in the evening","startDate":"2024-10-10","prescribedBy":"dr_lindqvist"},
@@ -241,7 +239,7 @@
       {"drugId":307,"drug":"sulfamethoxazole","dosage":"800 mg","frequency":"Twice daily for 5 days","startDate":"2026-12-15","prescribedBy":"dr_lindqvist"},
       {"drugId":329,"drug":"trimethoprim","dosage":"160 mg","frequency":"Twice daily for 5 days","startDate":"2026-12-15","prescribedBy":"dr_lindqvist"}
   ]},
-  {"patientId": 32, "mrn": "SYN-PAT-1032", "fullName": "Beatrix Hallworth", "gender": "Female", "dateOfBirth": "1940-09-09", "primaryCondition": "Dementia, hypothyroidism, hypertension, constipation-related reflux", "primaryDoctor": "dr_lindqvist", "origin": "curated","prescriptions":[
+  {"patientId": 32, "mrn": "SYN-PAT-1032", "fullName": "Beatrix Hallworth", "gender": "Female", "dateOfBirth": "1940-09-09", "primaryCondition": "Dementia, hypothyroidism, hypertension, reflux", "primaryDoctor": "dr_lindqvist", "origin": "curated","prescriptions":[
       {"drugId":91,"drug":"donepezil","dosage":"5 mg","frequency":"Once daily at night","startDate":"2025-06-23","prescribedBy":"dr_lindqvist"},
       {"drugId":298,"drug":"sertraline","dosage":"50 mg","frequency":"Once daily","startDate":"2025-06-23","prescribedBy":"dr_lindqvist"},
       {"drugId":272,"drug":"quetiapine","dosage":"25 mg","frequency":"At night","startDate":"2026-01-26","prescribedBy":"dr_lindqvist"},
