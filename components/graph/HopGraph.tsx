@@ -12,7 +12,6 @@ import { edgeCaption } from '@/lib/ui/graph/engine';
 import { ALL_SEVERITIES, countModel, evidenceCounts, findingPasses, findingsAtHop, groupFindings, hopBreakdown, severityCounts, visibleView } from '@/lib/ui/graph/model';
 import type { Finding, GraphModel, Selection, VEdge, VNode, ViewMode } from '@/lib/ui/graph/types';
 import type { Severity } from '@/lib/contracts/v2';
-import { useHint } from '@/lib/ui/hints';
 import SegmentedTabs from '@/components/ui/SegmentedTabs';
 import ToggleChip from '@/components/ui/ToggleChip';
 import ControlGroup from '@/components/ui/ControlGroup';
@@ -51,9 +50,6 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
   const interact = useCallback(() => {
     autoRef.current = false;
   }, []);
-  const hopHint = useHint('hops');
-  const modeHint = useHint('mode');
-  const playHint = useHint('play');
   const [mode, setMode] = useState<ViewMode>('graph');
   const [severities, setSeverities] = useState<Set<Severity>>(new Set(ALL_SEVERITIES));
   const [showDocumented, setShowDocumented] = useState(true);
@@ -246,11 +242,10 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
             </p>
           </div>
           <div className="hint-wrap" data-tour="mode">
-            {modeHint.show && <span className="hint-dot" aria-hidden="true" />}
             <SegmentedTabs
               label="What to show"
               value={mode}
-              onChange={(m) => { interact(); modeHint.used(); if (m === 'pairwise') { stopPlay(); setActiveFinding(null); } setMode(m); }}
+              onChange={(m) => { interact(); if (m === 'pairwise') { stopPlay(); setActiveFinding(null); } setMode(m); }}
               options={[
                 { value: 'pairwise', label: 'Pairwise lookup', testId: 'mode-pairwise', title: 'What a lookup table finds: only documented pairs between two prescribed drugs.' },
                 { value: 'graph', label: 'Graph', testId: 'mode-graph', title: 'Everything the graph finds, including hidden pathways.' },
@@ -262,12 +257,11 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
         <div className="hopg-bar" role="toolbar" aria-label="Graph controls">
           <ControlGroup label="How far the graph follows links" className="hopg-depth">
             <div className="hint-wrap" data-tour="hops">
-              {hopHint.show && <span className="hint-chip" aria-hidden="true">Try this</span>}
               <SegmentedTabs
                 label="How far the graph follows links"
                 size="lg"
                 value={mode === 'graph' ? hop : 0}
-                onChange={(h) => { interact(); hopHint.used(); setMode('graph'); setHopTo(h); }}
+                onChange={(h) => { interact(); setMode('graph'); setHopTo(h); }}
                 options={[1, 2, 3].map((h) => {
                   const disabled = h > maxHop || graphStatus === 'unavailable';
                   const n = h === 1 ? breakdown.direct : h === 2 ? breakdown.throughOne : breakdown.throughTwo;
@@ -285,16 +279,15 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
           </ControlGroup>
           <button
             type="button"
-            className="btn btn-secondary btn-sm hint-host hopg-play"
+            className="btn btn-secondary btn-sm hopg-play"
             data-tour="play"
             data-testid="play-pathway"
             disabled={!playable.length || graphStatus === 'unavailable'}
-            onClick={() => { interact(); playHint.used(); if (playing) engineRef.current?.pausePlayback(); else startPlay(finding && finding.edges.length >= 2 ? finding : playable[0]); }}
+            onClick={() => { interact(); if (playing) engineRef.current?.pausePlayback(); else startPlay(finding && finding.edges.length >= 2 ? finding : playable[0]); }}
             title={playable.length ? 'Follow the longest hidden pathway one step at a time' : 'This regimen has no hidden pathway to play'}
           >
             {playing ? <Pause size={14} /> : <Play size={14} />}
             {playing ? 'Pause' : 'Play the longest hidden pathway'}
-            {playHint.show && !playing && <span className="hint-dot" aria-hidden="true" />}
           </button>
         </div>
 
