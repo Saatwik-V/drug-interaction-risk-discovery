@@ -5,6 +5,8 @@ import { mkdtempSync, writeFileSync, mkdirSync, copyFileSync, readFileSync } fro
 import { tmpdir } from 'os';
 import path from 'path';
 import { splitCypher } from '../../scripts/db/seed-neo4j';
+import { PAIR_CHUNK } from '../../scripts/db/generate-seed';
+import { loadDataset } from '../../lib/curated/dataset';
 
 test('splitCypher drops comment lines and splits on statement-ending semicolons', () => {
   const src = '// header; with semicolon\nCREATE CONSTRAINT a IF NOT EXISTS\nFOR (d:Drug) REQUIRE d.x IS UNIQUE;\n\n// another\nUNWIND [\n  // inline comment\n  {id: 1}\n] AS d\nMERGE (n:Drug {id: d.id});\n';
@@ -18,8 +20,9 @@ test('splitCypher drops comment lines and splits on statement-ending semicolons'
 test('the real seed files split into statements without leftovers', () => {
   const c = splitCypher(readFileSync('database/neo4j/01_constraints.cypher', 'utf8'));
   const i = splitCypher(readFileSync('database/neo4j/02_import.cypher', 'utf8'));
-  assert.equal(c.length, 5);
-  assert.equal(i.length, 2);
+  assert.equal(c.length, 7); // 2 Drug constraints, 3 indexes, 2 new constraints (Target, Effect)
+  // drugs, 2 target kinds, effects, 3 role types, QT effect edges, plus the DDInter pairs in chunks of PAIR_CHUNK
+  assert.equal(i.length, 8 + Math.ceil(loadDataset().interactions.length / PAIR_CHUNK));
   for (const s of [...c, ...i]) assert.doesNotMatch(s, /^\s*\/\//m);
 });
 

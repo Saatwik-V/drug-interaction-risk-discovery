@@ -86,12 +86,12 @@ You need: a GitHub account that owns the repository, a Vercel account, a Neon ac
    npm run deploy:bootstrap -- --aura-file ~/Downloads/<the Aura credentials file>.txt
    ```
    Without `--aura-file` it asks for the URI, user name and password. For a non-interactive run set `DEPLOY_DATABASE_URL`, `DEPLOY_NEO4J_URI`, `DEPLOY_NEO4J_USERNAME`, `DEPLOY_NEO4J_PASSWORD`.
-   It creates the tables, triggers, demo data, the two least-privilege PostgreSQL logins, the `admin` and `demo_doctor` accounts and the demo graph, generates fresh random secrets, checks both databases with
+   It creates the tables, triggers, demo data, the two least-privilege PostgreSQL logins, the `admin` account and the five public demo logins (four doctors and a read-only demo administrator, all sharing the one demo password) and the demo graph, generates fresh random secrets, checks both databases with
    read-only queries, and writes `deploy.env.local`. The end of a good run looks like this (values vary):
    ```text
    Checking both databases with read-only queries
-     PostgreSQL: 10 drugs, 9 documented interaction pairs, 4 patients, 11 prescriptions, 2 application accounts
-     Neo4j:      10 drugs, 9 interaction edges
+     PostgreSQL: 343 drugs, 20217 documented interaction pairs, 36 patients, 215 prescriptions, 6 application accounts
+     Neo4j:      343 drugs, 20217 interaction edges
      app_doctor_user cannot read user_accounts: confirmed
    Done. The values are in deploy.env.local (permissions 600, git-ignored). Nothing secret was printed above.
    ```
@@ -108,9 +108,9 @@ You need: a GitHub account that owns the repository, a Vercel account, a Neon ac
    ```bash
    curl -s https://<your-app>.vercel.app/api/system/health?deep=1
    ```
-   Expect `"status":"operational"`, three PostgreSQL identities `healthy`, 10 drugs, and Neo4j with 10 drugs and 9 edges. Then in the browser:
+   Expect `"status":"operational"`, three PostgreSQL identities `healthy`, 343 drugs, and Neo4j with 343 drugs and 20217 edges (the public `/api/system/status` shows the same counts and the CI state). Then in the browser:
    the amber banner "Public demo with synthetic data. Not medical advice." is on every page; `/login` shows a **Try the demo** box; **Fill in the demo login** then **Sign in** opens the dashboard;
-   open **Robert Vance** and press **Run risk discovery** at depth 3: 2 documented interactions and 1 candidate pathway, `warfarin -> amiodarone -> simvastatin`.
+   open **Robert Vance** and press **Run risk discovery** at depth 3: 3 documented pairs (2 Major, 1 Minor) and 1 candidate pathway, `warfarin -> amiodarone -> simvastatin`. Sign in as `demo_admin` (same demo password) to see the read-only administrator: creating a user answers 403 `DEMO_RESTRICTED` with the SQL that would have run.
    The `admin` login (password `SEED_ADMIN_PASSWORD` in `deploy.env.local`) opens the Admin console; the demo doctor must get a "needs a different role" page there.
 
 10. **Turn on the keep-alive.** GitHub > the repository > Settings > Secrets and variables > Actions > **Variables** > New repository variable: `LIVE_URL` = `https://<your-app>.vercel.app` (a variable, not a secret).
@@ -165,15 +165,15 @@ Optional: `DEMO_MAX_PATIENTS` (150), `DEMO_MAX_PRESCRIPTIONS_PER_PATIENT` (20), 
 * **A plain rerun does not rotate anything.** It reads `deploy.env.local` and reuses the five secrets in it. If you deleted that file, the next run generates new ones and applies them to the databases, which has the same effect as `--rotate`.
 * **Neo4j password:** change it in the Aura console, put the new one into Vercel (`NEO4J_PASSWORD`) and `deploy.env.local`, redeploy.
 * **Neon owner password:** reset it in Neon, then run the bootstrap again with the new owner string so that `deploy.env.local` stays accurate. The app's own logins are not affected.
-* **Reset the demo data:** `npm run deploy:bootstrap -- --reset-data` drops and recreates the tables (patients, prescriptions and assessments go back to the 4 demo patients) and keeps the secrets.
-* **Take the public demo down without deleting anything:** remove `DEMO_MODE` and redeploy; the demo box and banner disappear (the `demo_doctor` account still exists and still works with its password, so delete the row too if you want it gone).
+* **Reset the demo data, or load a newer dataset into databases that were seeded earlier (the v2 reseed):** `npm run deploy:bootstrap -- --aura-file <file> --reset-data` (no `--rotate`) drops and recreates the PostgreSQL tables, clears and reloads the graph, re-creates the demo logins and puts the data back to the committed 36 demo patients. **It keeps every secret** (it reads them from the existing `deploy.env.local`; the Aura values come from `--aura-file` or that file), so **nothing has to be changed in Vercel and no redeploy is needed**. Only the owner connection string is needed again, via `DEPLOY_DATABASE_URL` or the prompt. Tested by `npm run test:bootstrap` against a database that starts in the pre-v2 shape. If you deleted `deploy.env.local`, the run generates new secrets and then you must paste them again.
+* **Take the public demo down without deleting anything:** remove `DEMO_MODE` and redeploy; the demo box and banner disappear (the demo logins still exist and still work with the demo password, so delete their rows too if you want them gone).
 
 ## 8. What this deployment does not do, and what I could not verify
 
 Honest limits of the deployment:
 
 * **Login throttling is in memory, per serverless instance.** Each Vercel instance keeps its own counters, and they reset when an instance is replaced. It slows guessing; it is not a hard limit. A real deployment would keep the counters in Redis or PostgreSQL. The caller's address is taken from `x-forwarded-for`, which Vercel sets.
-* **Demo data is public.** Anyone can sign in as `demo_doctor`, add synthetic patients up to the cap, and run analyses. Because that account is shared and its password is on the login page, it has no per-username lockout (the per-address throttle still applies).
+* **Demo data is public.** Anyone can sign in as `demo_doctor` or any of the other demo logins, add synthetic patients up to the cap, and run analyses. Because that account is shared and its password is on the login page, it has no per-username lockout (the per-address throttle still applies).
   One visitor can fill the patient cap; the fix is `--reset-data`.
 * **No backups.** Aura Free has none. This repository does not back up Neon either. That is acceptable because the data is synthetic and the bootstrap recreates it.
 * **Aura can still pause.** The daily job helps only while the deployment, the schedule and GitHub's rules allow it to run. If the instance is paused you resume it by hand; if it stays paused for 30 days it is deleted and you start again from step 2.

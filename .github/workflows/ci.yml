@@ -29,6 +29,10 @@ jobs:
       - run: npm ci
       - name: Secret scan
         run: bash scripts/check-no-secrets.sh
+      - name: Generated seed files are current (npm run db:generate -- --check)
+        run: npm run db:generate -- --check
+      - name: Recorded quality numbers match the repository
+        run: npm run quality:check
       - name: Lint
         run: npm run lint
       - name: Type check
@@ -105,6 +109,10 @@ jobs:
         run: set -a; . ./.env.local; set +a; npm run test:e2e
       - name: Public demo tests (caps, banner, throttling, admin-only boundary, browser)
         run: set -a; . ./.env.local; set +a; npm run test:demo
+      - name: v2 API and data tests (real Neo4j, documented chains, hypotheses, neighbourhoods, demo administrator)
+        run: set -a; . ./.env.local; set +a; npm run test:v2
+      - name: Compatibility with the pre-v2 databases (what is live before the reseed)
+        run: set -a; . ./.env.local; set +a; npm run test:legacy
       - name: Bootstrap script test (builds a throw-away database; run last because it changes the two app logins' passwords)
         run: set -a; . ./.env.local; set +a; npm run test:bootstrap
       - name: App log (on failure)

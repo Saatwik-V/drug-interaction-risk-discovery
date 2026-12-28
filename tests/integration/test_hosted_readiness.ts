@@ -9,6 +9,9 @@
 import '../../scripts/db/env';
 import { requireEnv } from '../../lib/config/env';
 import { spawnApp } from '../support/spawn-app';
+import { datasetCounts, loadDataset } from '../../lib/curated/dataset';
+
+const want = datasetCounts(loadDataset());
 
 let passed = 0;
 function check(condition: boolean, name: string, detail = '') {
@@ -52,8 +55,8 @@ async function main() {
     check(body.services.neo4j.status === 'healthy' && typeof body.services.neo4j.latencyMs === 'number', 'Neo4j reports status and latency');
     const ids = body.services.postgres.identities;
     check(ids.doctor === 'healthy' && ids.admin === 'healthy' && ids.owner === 'healthy', 'all three PostgreSQL identities (doctor, admin, owner) were checked');
-    check(body.services.postgres.detail.drugs === 10, 'the relational side has the 10 seeded drugs', JSON.stringify(body.services.postgres.detail));
-    check(body.services.neo4j.detail.drugs === 10 && body.services.neo4j.detail.edges === 9, 'the graph has 10 drugs and 9 interaction edges', JSON.stringify(body.services.neo4j.detail));
+    check(body.services.postgres.detail.drugs === want.drugs, `the relational side has the ${want.drugs} seeded drugs`, JSON.stringify(body.services.postgres.detail));
+    check(body.services.neo4j.detail.drugs === want.drugs && body.services.neo4j.detail.edges === want.pairs, `the graph has ${want.drugs} drugs and ${want.pairs} interaction edges`, JSON.stringify(body.services.neo4j.detail));
     check(leaks(JSON.stringify(body)) === null, 'deep health contains no secrets, hosts, ports or stack traces', String(leaks(JSON.stringify(body))));
     const plain = await (await fetch(`${ok.base}/api/system/health`)).json();
     check(plain.services.postgres.latencyMs === undefined, 'the plain health check still shows status only to anonymous callers');

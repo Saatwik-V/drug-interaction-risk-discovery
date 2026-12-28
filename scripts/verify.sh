@@ -47,7 +47,9 @@ if [ "$FULL" -eq 1 ]; then
     step "hosted-readiness tests (27 checks)"    npm run --silent test:hosted
     step "browser smoke test (Playwright)"       npm run --silent test:e2e
     step "public demo tests (49 checks)"         npm run --silent test:demo
-    step "deploy bootstrap tests (36 checks)"    npm run --silent test:bootstrap
+    step "v2 API and data tests"                 npm run --silent test:v2
+    step "pre-v2 database compatibility tests"   npm run --silent test:legacy
+    step "deploy bootstrap tests"                npm run --silent test:bootstrap
   fi
 fi
 

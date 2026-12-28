@@ -12,7 +12,7 @@
  */
 import '../../scripts/db/env';
 import { spawnSync } from 'child_process';
-import { mkdtempSync, writeFileSync, readFileSync, statSync, existsSync } from 'fs';
+import { mkdtempSync, writeFileSync, readFileSync, statSync, existsSync, copyFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import crypto from 'crypto';
@@ -20,6 +20,9 @@ import { Pool } from 'pg';
 import bcrypt from 'bcryptjs';
 import { requireEnv } from '../../lib/config/env';
 import { parseEnvText, SECRET_KEYS } from '../../scripts/deploy/lib';
+import { datasetCounts, loadDataset } from '../../lib/curated/dataset';
+import { createLegacyDatabase } from '../support/legacy-stack';
+import { demoAccountUsernames } from '../../lib/demo/accounts';
 
 let passed = 0;
 function check(condition: boolean, name: string, detail = '') {
@@ -37,6 +40,8 @@ function bootstrap(env: Record<string, string | undefined>, args: string[]) {
 }
 
 async function main() {
+  const want = datasetCounts(loadDataset());
+  const demoUsers = demoAccountUsernames();
   const dba = new Pool({ connectionString: requireEnv('DATABASE_URL') });
   const dbName = `rx_bootstrap_${crypto.randomBytes(4).toString('hex')}`;
   const owner = new URL(requireEnv('DATABASE_URL'));
@@ -47,6 +52,7 @@ async function main() {
   const neoEnv = { DEPLOY_NEO4J_URI: requireEnv('NEO4J_URI'), DEPLOY_NEO4J_USERNAME: requireEnv('NEO4J_USERNAME'), DEPLOY_NEO4J_PASSWORD: requireEnv('NEO4J_PASSWORD') };
   const base = { DEPLOY_DATABASE_URL: ownerUrl, ...neoEnv };
   let throwaway: Pool | null = null;
+  let dropLegacy: (() => Promise<void>) | null = null;
   const pools: Pool[] = [];
   const open = (url: string) => { const p = new Pool({ connectionString: url, max: 1 }); pools.push(p); return p; };
 
@@ -64,8 +70,8 @@ async function main() {
     const everySecret = [...SECRET_KEYS.map((k) => v1[k]), neoEnv.DEPLOY_NEO4J_PASSWORD, owner.password];
     check(everySecret.every((s) => s && s.length > 6 && !first.out.includes(s)), 'no secret value appears in what the script printed');
     check(!first.out.includes(v1.DOCTOR_DATABASE_URL) && !first.out.includes(v1.ADMIN_DATABASE_URL), 'neither do the connection strings');
-    check(/10 drugs/.test(first.out) && /9 interaction edges/.test(first.out), 'it printed the counts: 10 drugs and 9 interaction edges in Neo4j', first.out.slice(-800));
-    check(/PostgreSQL: 10 drugs, \d+ documented interaction pairs, \d+ patients/.test(first.out), 'and the PostgreSQL counts');
+    check(new RegExp(`Neo4j: +${want.drugs} drugs, ${want.pairs} interaction edges`).test(first.out), `it printed the Neo4j counts: ${want.drugs} drugs and ${want.pairs} interaction edges`, first.out.slice(-800));
+    check(new RegExp(`PostgreSQL: ${want.drugs} drugs, ${want.pairs} documented interaction pairs, ${want.patients} patients, ${want.prescriptions} prescriptions, ${1 + demoUsers.length} application accounts`).test(first.out), 'and the PostgreSQL counts, including the demo patients and accounts');
     check(/DOCTOR_DATABASE_URL\n\s+ADMIN_DATABASE_URL\n\s+NEO4J_URI\n\s+NEO4J_USERNAME\n\s+NEO4J_PASSWORD\n\s+JWT_SECRET\n\s+DEMO_MODE\n\s+DEMO_DOCTOR_PASSWORD/.test(first.out), 'it listed the Vercel variable names (names only)');
     check(v1.JWT_SECRET.length >= 48 && v1.DEMO_MODE === 'true' && v1.NEO4J_URI === neoEnv.DEPLOY_NEO4J_URI, 'the file holds a 48+ character JWT secret, DEMO_MODE=true and the Neo4j URI');
 
@@ -73,7 +79,7 @@ async function main() {
     const counts = await throwaway.query(`SELECT (SELECT count(*)::int FROM drugs) AS drugs, (SELECT count(*)::int FROM user_accounts) AS users,
       (SELECT count(*)::int FROM pg_trigger WHERE NOT tgisinternal) AS triggers,
       (SELECT count(*)::int FROM pg_proc WHERE proname LIKE 'fn\\_%') AS functions`);
-    check(counts.rows[0].drugs === 10 && counts.rows[0].users === 2, 'schema and demo data: 10 drugs, 2 application accounts (admin and demo_doctor)');
+    check(counts.rows[0].drugs === want.drugs && counts.rows[0].users === 1 + demoUsers.length, `schema and demo data: ${want.drugs} drugs, ${1 + demoUsers.length} application accounts (admin and the demo logins)`);
     check(counts.rows[0].triggers >= 2 && counts.rows[0].functions >= 2, 'the triggers and stored functions exist');
     const members = await throwaway.query(`SELECT m.rolname AS member, r.rolname AS role FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid JOIN pg_roles m ON m.oid = a.member WHERE m.rolname IN ('app_doctor_user','app_admin_user')`);
     const pairs = members.rows.map((r) => `${r.member}>${r.role}`);
@@ -81,14 +87,16 @@ async function main() {
 
     const doctorPool = open(v1.DOCTOR_DATABASE_URL);
     const adminPool = open(v1.ADMIN_DATABASE_URL);
-    check((await doctorPool.query('SELECT count(*)::int AS n FROM drugs')).rows[0].n === 10, 'the generated app_doctor_user password works');
+    check((await doctorPool.query('SELECT count(*)::int AS n FROM drugs')).rows[0].n === want.drugs, 'the generated app_doctor_user password works');
     let doctorDenied = '';
     try { await doctorPool.query('SELECT 1 FROM user_accounts'); } catch (e) { doctorDenied = (e as { code: string }).code; }
     check(doctorDenied === '42501', 'app_doctor_user cannot read user_accounts');
-    check((await adminPool.query('SELECT count(*)::int AS n FROM user_accounts')).rows[0].n === 2, 'the generated app_admin_user password works');
+    check((await adminPool.query('SELECT count(*)::int AS n FROM user_accounts')).rows[0].n === 1 + demoUsers.length, 'the generated app_admin_user password works');
     const hashes = (await adminPool.query(`SELECT username, password_hash FROM user_accounts`)).rows as { username: string; password_hash: string }[];
     const hash = (u: string) => hashes.find((h) => h.username === u)!.password_hash;
-    check(await bcrypt.compare(v1.SEED_ADMIN_PASSWORD, hash('admin')) && await bcrypt.compare(v1.DEMO_DOCTOR_PASSWORD, hash('demo_doctor')), 'the admin and demo passwords in the file match the stored bcrypt hashes');
+    let demoHashesMatch = true;
+    for (const u of demoUsers) demoHashesMatch = demoHashesMatch && await bcrypt.compare(v1.DEMO_DOCTOR_PASSWORD, hash(u));
+    check(await bcrypt.compare(v1.SEED_ADMIN_PASSWORD, hash('admin')) && demoHashesMatch, 'the admin password and the one shared demo password in the file match the stored bcrypt hashes of all demo logins');
     check(!hashes.some((h) => h.password_hash.includes(v1.SEED_ADMIN_PASSWORD)), 'only hashes are stored');
 
     console.log('\n>>> Second run is idempotent');
@@ -122,7 +130,29 @@ async function main() {
     check((await throwaway.query(`SELECT count(*)::int AS n FROM patients WHERE mrn = 'KEEP-ME-1'`)).rows[0].n === 0, 'the marker patient is gone');
     const v4 = parseEnvText(readFileSync(out, 'utf8'));
     check(SECRET_KEYS.every((k) => v4[k] === v3[k]), 'secrets stay the same');
-    check((await open(v4.DOCTOR_DATABASE_URL).query('SELECT count(*)::int AS n FROM drugs')).rows[0].n === 10, 'and the logins still work after the reset');
+    check((await open(v4.DOCTOR_DATABASE_URL).query('SELECT count(*)::int AS n FROM drugs')).rows[0].n === want.drugs, 'and the logins still work after the reset');
+
+
+    console.log("\n>>> The owner's reseed: --reset-data (no --rotate) over a database that still holds the pre-v2 data");
+    const legacy = await createLegacyDatabase();
+    dropLegacy = legacy.drop;
+    const legacyPool = open(legacy.ownerUrl);
+    const oldShape = (await legacyPool.query(`SELECT (SELECT count(*)::int FROM drugs) AS drugs, to_regclass('public.audit_log') IS NOT NULL AS audit`)).rows[0];
+    check(oldShape.drugs === 10 && oldShape.audit === false, 'the throw-away database starts as the live one is today: 10 drugs, no audit table');
+    const reseedOut = path.join(dir, 'deploy.env.reseed');
+    copyFileSync(out, reseedOut); // the values the owner already pasted into Vercel
+    const reseed = bootstrap({ DEPLOY_DATABASE_URL: legacy.ownerUrl, ...neoEnv }, ['--out', reseedOut, '--reset-data']);
+    check(reseed.status === 0 && /Reusing 5 secret\(s\)/.test(reseed.out) && /dropping and recreating/.test(reseed.out), 'it exits 0, reuses the five secrets and recreates the tables', reseed.out.slice(-1500));
+    const vr = parseEnvText(readFileSync(reseedOut, 'utf8'));
+    check(SECRET_KEYS.every((k) => vr[k] === v4[k]) && vr.NEO4J_PASSWORD === v4.NEO4J_PASSWORD && vr.JWT_SECRET === v4.JWT_SECRET && vr.DEMO_DOCTOR_PASSWORD === v4.DEMO_DOCTOR_PASSWORD, 'every secret is unchanged, so nothing has to be changed in Vercel');
+    const after = (await legacyPool.query(`SELECT (SELECT count(*)::int FROM drugs) AS drugs, (SELECT count(*)::int FROM ddi_pairs) AS pairs, (SELECT count(*)::int FROM patients) AS patients,
+      (SELECT count(*)::int FROM prescriptions) AS rx, to_regclass('public.audit_log') IS NOT NULL AS audit, (SELECT array_agg(username ORDER BY username) FROM user_accounts) AS users`)).rows[0];
+    check(after.drugs === want.drugs && after.pairs === want.pairs && after.patients === want.patients && after.rx === want.prescriptions && after.audit === true, 'the old database now holds the full dataset and the new tables', JSON.stringify(after));
+    check(JSON.stringify(after.users) === JSON.stringify(['admin', ...demoUsers].sort()), 'all demo logins exist, including the demo administrator');
+    const previous = new URL(v4.DOCTOR_DATABASE_URL); previous.pathname = new URL(legacy.ownerUrl).pathname;
+    check((await open(previous.toString()).query('SELECT count(*)::int AS n FROM patients')).rows[0].n === want.patients, 'the database logins from before the reseed still work');
+    const adminHash = (await legacyPool.query(`SELECT password_hash FROM user_accounts WHERE username = 'demo_admin'`)).rows[0].password_hash;
+    check(await bcrypt.compare(v4.DEMO_DOCTOR_PASSWORD, adminHash), 'and so does the shared demo password on the new demo_admin login');
 
     console.log('\n>>> Refusals and errors');
     const nothing = bootstrap({}, ['--out', out]);
@@ -148,6 +178,7 @@ async function main() {
       const { rows } = await dba.query(`SELECT format('ALTER ROLE ${role} PASSWORD %L', $1::text) AS s`, [pw]);
       await dba.query(rows[0].s).catch(() => {});
     }
+    await dropLegacy?.();
     await dba.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`).catch((e) => console.error('could not drop', dbName, e.message));
     await dba.end();
   }

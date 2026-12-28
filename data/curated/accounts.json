@@ -1,0 +1,7 @@
+[
+  {"username":"demo_doctor","role":"DOCTOR","fullName":"Demo Doctor (public demo account)","title":"Internal Medicine, Ward 1","blurb":"The classic showcase: Robert Vance (warfarin, amiodarone, simvastatin) plus diabetic, respiratory and post-surgery patients."},
+  {"username":"dr_iyer","role":"DOCTOR","fullName":"Dr. Meera Iyer","title":"Cardiology, Ward 3","blurb":"Atrial fibrillation, heart failure and post-MI patients on anticoagulants, antiarrhythmics and statins, where chains of interactions are common."},
+  {"username":"dr_okafor","role":"DOCTOR","fullName":"Dr. Chidi Okafor","title":"Psychiatry and Neurology OPD","blurb":"Antidepressants, mood stabilisers, antiepileptics and opioids: serotonin and QT clusters, and enzyme-induction effects."},
+  {"username":"dr_lindqvist","role":"DOCTOR","fullName":"Dr. Elin Lindqvist","title":"Geriatrics, Ward 5","blurb":"Elderly multi-morbidity with seven to nine medicines each, the setting where multi-hop interaction risk matters most."},
+  {"username":"demo_admin","role":"ADMIN","fullName":"Demo Administrator (public demo account)","title":"Database administration (read-only in the demo)","blurb":"Browse users, roles and live PostgreSQL grants, the audit trail and system metrics. Changes are blocked, and the SQL that would run is shown instead."}
+]

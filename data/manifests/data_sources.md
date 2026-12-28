@@ -21,6 +21,12 @@ This document details the provenance, licensing terms, citation requirements, an
   - **ShareAlike (SA):** Any adaptations or derivative databases shared publicly must be licensed under the same CC BY-NC-SA 4.0 license.
 - **Data Content:** Pairwise drug-drug interactions categorized by severity level (`Major`, `Moderate`, `Minor`, and `Unknown`). Partitioned across anatomical therapeutic classifications (Codes A, B, D, H, L, P, R, V).
 
+#### Public demo subset (v2)
+
+A derived subset of DDInter (343 common generic drugs chosen by a written name rule, and every DDInter pair among them with its own severity; `Unknown` is shown as "unrated")
+is committed in `data/ddinter-subset/` with its own `NOTICE.md` (attribution, changes made, NC and SA terms) and `LICENSE.md`, and is embedded in the generated seed files. The demo is educational,
+non-commercial, uses synthetic patients and is not clinical advice. The raw DDInter files stay local; their SHA-256 sums are recorded in `data/ddinter-subset/manifest.json`. See `docs/08-v2-data-and-api.md`.
+
 ---
 
 ### 1.2 MecDDI (Mechanisms of Drug-Drug Interactions Database)

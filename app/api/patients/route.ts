@@ -4,13 +4,20 @@ import { demoSettings, demoLimitError } from '@/lib/demo/demo-mode';
 import { requireRole } from '@/lib/auth/session';
 import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
 import { createPatientSchema } from '@/lib/validation/schemas';
+import { blockForDemoAdmin, SHARED_DEMO_REASON } from '@/lib/demo/admin-guard';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    await requireRole(request, ['DOCTOR', 'ADMIN']);
-    const patients = await getAllPatients();
+    const session = await requireRole(request, ['DOCTOR', 'ADMIN']);
+    // ?doctor=me lists the signed-in doctor's own panel; ?doctor=<username> lists another doctor's.
+    const doctorParam = new URL(request.url).searchParams.get('doctor')?.trim().toLowerCase();
+    if (doctorParam && !/^[a-z][a-z0-9_]{1,31}$/.test(doctorParam)) {
+      return errorResponse('Invalid doctor parameter.', 400);
+    }
+    const doctor = doctorParam === 'me' ? session.username : doctorParam || undefined;
+    const patients = await getAllPatients({ doctor });
     return NextResponse.json({ success: true, data: patients, count: patients.length });
   } catch (error) {
     return toErrorResponse(error);
@@ -28,7 +35,7 @@ export async function POST(request: NextRequest) {
     const demo = demoSettings();
     let patient;
     try {
-      patient = await createPatient(input, session.role, demo?.maxPatients);
+      patient = await createPatient(input, session.role, demo?.maxPatients, session.role === 'DOCTOR' ? session.username : undefined);
     } catch (err) {
       if (err instanceof PatientCapacityError && demo) throw demoLimitError('patients', demo);
       throw err;
@@ -45,11 +52,16 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    await requireRole(request, ['ADMIN']);
+    const session = await requireRole(request, ['ADMIN']);
     const fullName = new URL(request.url).searchParams.get('full_name')?.trim();
     if (!fullName || fullName.length > 255) {
       return errorResponse('Missing or invalid full_name parameter.', 400);
     }
+    await blockForDemoAdmin(session, {
+      action: 'delete a patient',
+      explanation: SHARED_DEMO_REASON + 'Deleting a patient cascades to their prescriptions, assessments and findings, which other visitors may be looking at.',
+      wouldRun: [`DELETE FROM patients WHERE full_name = '${fullName.replace(/'/g, "''")}';  -- ON DELETE CASCADE removes prescriptions, assessments and findings`],
+    });
     const deleted = await deletePatientByName(fullName);
     if (!deleted) return errorResponse('Patient not found or already deleted.', 404);
     return NextResponse.json({

@@ -80,6 +80,21 @@ GRANT SELECT, INSERT, UPDATE ON TABLE patients TO role_doctor;
 GRANT USAGE, SELECT ON SEQUENCE patients_patient_id_seq TO role_doctor;
 GRANT SELECT, INSERT, UPDATE ON TABLE prescriptions TO role_doctor;
 GRANT USAGE, SELECT ON SEQUENCE prescriptions_prescription_id_seq TO role_doctor;
+-- Doctors still have no DELETE here. DELETE /api/prescriptions/[id] checks in the application that the prescription
+-- belongs to the signed-in doctor's own patient and then removes it through the administrator connection pool,
+-- so the doctor login itself can never erase clinical rows (tests/integration/test_hardening.ts checks this).
+
+-- v2: the audit trail is append-only for everyone: INSERT (and SELECT for admins), never UPDATE or DELETE.
+-- (inside a block that checks the table exists, so this script still runs against a database that was created
+-- before the audit table was added and has not been reset yet)
+DO $audit_doctor$
+BEGIN
+  IF to_regclass('public.audit_log') IS NOT NULL THEN
+    GRANT INSERT ON TABLE audit_log TO role_doctor;
+    GRANT USAGE, SELECT ON SEQUENCE audit_log_audit_id_seq TO role_doctor;
+  END IF;
+END
+$audit_doctor$;
 
 -- Risk assessment session authoring.
 -- NOTE: findings are INSERT-only for doctors. There is deliberately no UPDATE or
@@ -120,6 +135,14 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ddi_pairs TO role_admin;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ddi_severities TO role_admin;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ddi_mechanisms TO role_admin;
 GRANT SELECT ON TABLE v_patient_active_regimens TO role_admin;
+DO $audit_admin$
+BEGIN
+  IF to_regclass('public.audit_log') IS NOT NULL THEN
+    GRANT SELECT, INSERT ON TABLE audit_log TO role_admin;
+    GRANT USAGE, SELECT ON SEQUENCE audit_log_audit_id_seq TO role_admin;
+  END IF;
+END
+$audit_admin$;
 
 -- Sequence usage for admin operations
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO role_admin;

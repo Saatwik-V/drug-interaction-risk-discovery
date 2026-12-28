@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-12-27T23:58:08.154Z",
+  "node": "v22.23.5",
+  "note": "Recorded from one run of every suite on the developer machine and CI-equivalent stack. These are facts about the repository at that time, not a live test run. Re-run `npm run quality:record` after changing code or data.",
+  "dataset": {
+    "drugs": 343,
+    "pairs": 20217,
+    "targets": 10,
+    "roleEdges": 171,
+    "patients": 36,
+    "prescriptions": 215,
+    "doctors": 4
+  },
+  "suites": [
+    {
+      "id": "lint",
+      "label": "Lint",
+      "command": "npm run lint",
+      "status": "pass"
+    },
+    {
+      "id": "typecheck",
+      "label": "Type check",
+      "command": "npm run typecheck",
+      "status": "pass"
+    },
+    {
+      "id": "unit",
+      "label": "Unit tests",
+      "command": "npm run test:unit",
+      "status": "pass",
+      "passed": 186,
+      "failed": 0,
+      "total": 186
+    },
+    {
+      "id": "python",
+      "label": "Python preprocessing tests",
+      "command": "npm run test:python",
+      "status": "pass",
+      "passed": 15,
+      "failed": 0,
+      "total": 15
+    },
+    {
+      "id": "integration",
+      "label": "Integration tests",
+      "command": "npm run test:integration",
+      "status": "pass",
+      "passed": 30,
+      "failed": 0,
+      "total": 30
+    },
+    {
+      "id": "auth",
+      "label": "Authentication and RBAC tests",
+      "command": "npm run test:auth",
+      "status": "pass",
+      "passed": 26,
+      "failed": 0,
+      "total": 26
+    },
+    {
+      "id": "hardening",
+      "label": "Hardening tests",
+      "command": "npm run test:hardening",
+      "status": "pass",
+      "passed": 50,
+      "failed": 0,
+      "total": 50
+    },
+    {
+      "id": "hosted",
+      "label": "Hosted-readiness tests",
+      "command": "npm run test:hosted",
+      "status": "pass",
+      "passed": 27,
+      "failed": 0,
+      "total": 27
+    },
+    {
+      "id": "demo",
+      "label": "Public demo tests",
+      "command": "npm run test:demo",
+      "status": "pass",
+      "passed": 49,
+      "failed": 0,
+      "total": 49
+    },
+    {
+      "id": "v2",
+      "label": "v2 API and data tests",
+      "command": "npm run test:v2",
+      "status": "pass",
+      "passed": 112,
+      "failed": 0,
+      "total": 112
+    },
+    {
+      "id": "legacy",
+      "label": "Pre-v2 database compatibility tests",
+      "command": "npm run test:legacy",
+      "status": "pass",
+      "passed": 28,
+      "failed": 0,
+      "total": 28
+    },
+    {
+      "id": "bootstrap",
+      "label": "Deployment bootstrap tests",
+      "command": "npm run test:bootstrap",
+      "status": "pass",
+      "passed": 43,
+      "failed": 0,
+      "total": 43
+    },
+    {
+      "id": "e2e",
+      "label": "Browser end-to-end tests",
+      "command": "npm run test:e2e",
+      "status": "pass",
+      "passed": 8,
+      "failed": 0,
+      "total": 8
+    }
+  ]
+}

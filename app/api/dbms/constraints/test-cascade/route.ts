@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
     await query(
       `INSERT INTO assessment_findings (assessment_id, drug_a_id, drug_b_id, hop_count, traversal_path, severity_level, evidence_sources, finding_type)
        VALUES ($1, 1, 4, 1, 'warfarin <-> amiodarone', 'Major', 'DDInter', 'DOCUMENTED_DIRECT'),
-              ($1, 1, 4, 2, 'warfarin -> amiodarone -> target', 'Moderate', 'MecDDI', 'CANDIDATE_PATHWAY');`,
+              ($1, 1, 4, 2, 'warfarin -> amiodarone -> target', 'Moderate', 'DDInter', 'CANDIDATE_PATHWAY');`,
       [aRes.rows[0].assessment_id],
       'ADMIN'
     );

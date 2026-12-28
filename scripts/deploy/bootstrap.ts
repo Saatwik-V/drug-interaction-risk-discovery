@@ -25,7 +25,8 @@ import { getNeo4jConfig } from '../../lib/config/env';
 import { isGraphUnreachable } from '../../lib/neo4j/errors';
 import { withConnectRetry } from '../../lib/postgres/retry';
 import { applyNeo4jSeed } from '../db/neo4j-seed';
-import { upsertAccount, ADMIN_ACCOUNT, DEMO_DOCTOR_ACCOUNT } from '../db/accounts';
+import { upsertAccount, ADMIN_ACCOUNT, demoAccountSpecs } from '../db/accounts';
+import { datasetCounts, loadDataset } from '../../lib/curated/dataset';
 import { ask, askHidden, canPrompt } from './prompt';
 import {
   InputError, deriveAppUrl, generateSecrets, parseAuraCredentials, parseEnvText, parseOwnerUrl, redact,
@@ -47,7 +48,9 @@ Inputs (environment variable, or you are asked; secrets are not echoed):
 Options:
   --out <file>      where to write the values (default deploy.env.local; must be git-ignored)
   --rotate          generate new secrets even if the output file already has some
-  --reset-data      drop and recreate the PostgreSQL tables and demo data (default: keep existing data)
+  --reset-data      drop and recreate the PostgreSQL tables and demo data, and clear and reload the graph
+                    (default: keep existing data). Existing secrets and database passwords are kept: this is how
+                    you load an updated dataset into the live databases without pasting anything again.
   --no-demo         do not create the public demo_doctor account or demo variables
   --help            this text
 `;
@@ -80,8 +83,9 @@ const remember = (...values: (string | undefined)[]) => values.forEach((v) => v 
 
 // ---- inputs -------------------------------------------------------------------------------------
 
-async function getOwnerUrl(): Promise<string> {
-  let value = process.env.DEPLOY_DATABASE_URL?.trim();
+async function getOwnerUrl(existing: Record<string, string> = {}): Promise<string> {
+  // DEPLOY_DATABASE_URL, else a DATABASE_URL line that was uncommented in the output file of an earlier run.
+  let value = process.env.DEPLOY_DATABASE_URL?.trim() || existing.DATABASE_URL?.trim();
   if (!value) {
     if (!canPrompt()) throw new InputError('DEPLOY_DATABASE_URL is not set (the Neon connection string of the database owner), and there is no terminal to ask in.');
     say('Neon connection string (Neon console > Connect > copy the connection string of the owner role; it is not shown as you type):');
@@ -94,8 +98,11 @@ async function getOwnerUrl(): Promise<string> {
   return value;
 }
 
-async function getNeo4j(auraFile?: string): Promise<Neo4jInput> {
-  const fromFile = auraFile ? parseAuraCredentials(readFileSync(auraFile, 'utf8')) : {};
+async function getNeo4j(auraFile?: string, existing: Record<string, string> = {}): Promise<Neo4jInput> {
+  // Order: environment, then the downloaded Aura file, then the NEO4J_* lines of an earlier run's output file,
+  // so a reseed does not need the credentials again.
+  const previous = { uri: existing.NEO4J_URI, username: existing.NEO4J_USERNAME, password: existing.NEO4J_PASSWORD, database: existing.NEO4J_DATABASE };
+  const fromFile = { ...previous, ...(auraFile ? parseAuraCredentials(readFileSync(auraFile, 'utf8')) : {}) };
   const pick = (name: string, fileValue?: string) => process.env[name]?.trim() || fileValue;
   let uri = pick('DEPLOY_NEO4J_URI', fromFile.uri);
   let username = pick('DEPLOY_NEO4J_USERNAME', fromFile.username);
@@ -203,8 +210,10 @@ async function setupPostgres(ownerUrl: string, secrets: Secrets, o: Options): Pr
     await upsertAccount(run, { ...ADMIN_ACCOUNT, password: secrets.SEED_ADMIN_PASSWORD });
     say('   admin (ADMIN)');
     if (o.demo) {
-      await upsertAccount(run, { ...DEMO_DOCTOR_ACCOUNT, password: secrets.DEMO_DOCTOR_PASSWORD });
-      say('   demo_doctor (DOCTOR, public demo account)');
+      for (const account of demoAccountSpecs(secrets.DEMO_DOCTOR_PASSWORD)) {
+        await upsertAccount(run, account);
+        say(`   ${account.username} (${account.role}, public demo account)`);
+      }
     }
     return { freshSchema };
   } finally {
@@ -235,8 +244,10 @@ async function smokePostgres(doctorUrl: string, adminUrl: string, secrets: Secre
     const hash = (await admin.query(`SELECT password_hash FROM user_accounts WHERE username = 'admin'`)).rows[0]?.password_hash;
     if (!hash || !(await bcrypt.compare(secrets.SEED_ADMIN_PASSWORD, hash))) throw new Error('The stored admin password hash does not match.');
     if (demo) {
-      const dh = (await admin.query(`SELECT password_hash FROM user_accounts WHERE username = 'demo_doctor'`)).rows[0]?.password_hash;
-      if (!dh || !(await bcrypt.compare(secrets.DEMO_DOCTOR_PASSWORD, dh))) throw new Error('The stored demo_doctor password hash does not match.');
+      for (const account of demoAccountSpecs(secrets.DEMO_DOCTOR_PASSWORD)) {
+        const dh = (await admin.query(`SELECT password_hash FROM user_accounts WHERE username = $1`, [account.username])).rows[0]?.password_hash;
+        if (!dh || !(await bcrypt.compare(secrets.DEMO_DOCTOR_PASSWORD, dh))) throw new Error(`The stored ${account.username} password hash does not match.`);
+      }
     }
     return counts;
   } finally {
@@ -247,7 +258,7 @@ async function smokePostgres(doctorUrl: string, adminUrl: string, secrets: Secre
 
 // ---- Neo4j --------------------------------------------------------------------------------------
 
-async function setupNeo4j(input: Neo4jInput): Promise<{ drugs: number; edges: number }> {
+async function setupNeo4j(input: Neo4jInput, wipe: boolean): Promise<{ drugs: number; edges: number }> {
   const driver = neo4j.driver(input.uri, neo4j.auth.basic(input.username, input.password), {
     connectionTimeout: 15_000, connectionAcquisitionTimeout: 30_000, maxTransactionRetryTime: 15_000,
   });
@@ -265,7 +276,7 @@ async function setupNeo4j(input: Neo4jInput): Promise<{ drugs: number; edges: nu
     await applyNeo4jSeed(async (statement) => {
       const s = session();
       try { await s.run(statement); } finally { await s.close(); }
-    }, say);
+    }, say, undefined, { wipe });
     return await neo4jCounts(driver, input);
   } finally {
     await driver.close();
@@ -310,8 +321,8 @@ async function main() {
   assertOutputIsSafe(options.out);
 
   const existing = existsSync(options.out) ? parseEnvText(readFileSync(options.out, 'utf8')) : {};
-  const ownerUrl = await getOwnerUrl();
-  const neo = await getNeo4j(options.auraFile);
+  const ownerUrl = await getOwnerUrl(existing);
+  const neo = await getNeo4j(options.auraFile, existing);
 
   const { secrets, reused, created } = generateSecrets(existing, options.rotate);
   remember(...SECRET_KEYS.map((k) => secrets[k]), neo.password);
@@ -322,17 +333,26 @@ async function main() {
   remember(doctorUrl, adminUrl);
 
   say('\nPostgreSQL');
-  await setupPostgres(ownerUrl, secrets, options);
+  const { freshSchema } = await setupPostgres(ownerUrl, secrets, options);
   say('\nNeo4j');
-  const graph = await setupNeo4j(neo);
+  const graph = await setupNeo4j(neo, options.resetData);
 
   say('\nChecking both databases with read-only queries');
   const pg = await smokePostgres(doctorUrl, adminUrl, secrets, options.demo);
-  const expectOk = pg.drugs >= 10 && graph.drugs >= 10 && graph.edges >= 9;
+  const want = datasetCounts(loadDataset());
   say(`  PostgreSQL: ${pg.drugs} drugs, ${pg.interactionPairs} documented interaction pairs, ${pg.patients} patients, ${pg.prescriptions} prescriptions, ${pg.accounts} application accounts`);
   say(`  Neo4j:      ${graph.drugs} drugs, ${graph.edges} interaction edges`);
   say('  app_doctor_user cannot read user_accounts: confirmed');
-  if (!expectOk) throw new Error('The counts are lower than the demo data should give (expected at least 10 drugs and 9 interaction edges).');
+  // Whenever the schema was just (re)created the full dataset must be there. Against tables that were kept,
+  // an older, smaller dataset is allowed (the original 10 drugs and 9 pairs) but is called out.
+  const minimum = freshSchema ? want : { drugs: 10, pairs: 9 };
+  if (pg.drugs < minimum.drugs || pg.interactionPairs < minimum.pairs || graph.drugs < want.drugs || graph.edges < want.pairs) {
+    throw new Error(`The counts are lower than the demo data should give (expected ${want.drugs} drugs and ${want.pairs} interaction pairs/edges).`);
+  }
+  if (!freshSchema && (pg.drugs < want.drugs || pg.patients < want.patients)) {
+    say(`  NOTE: PostgreSQL still holds the older, smaller data (${pg.drugs} drugs, ${pg.patients} patients). The graph was updated to ${graph.drugs} drugs.`);
+    say('        Run again with --reset-data to load the full dataset into PostgreSQL too (existing secrets are kept).');
+  }
 
   writePrivateFile(options.out, renderDeployEnv({
     doctorUrl, adminUrl, ownerUrl, neo4j: neo, secrets, demo: options.demo, generatedAt: new Date().toISOString(),

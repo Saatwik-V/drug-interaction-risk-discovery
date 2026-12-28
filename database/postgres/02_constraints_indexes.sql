@@ -29,6 +29,10 @@ CREATE INDEX idx_pairs_drug_b_id ON ddi_pairs (drug_b_id);
 CREATE INDEX idx_severities_pair_lookup ON ddi_severities (pair_id, severity_level);
 CREATE INDEX idx_mechanisms_pair_lookup ON ddi_mechanisms (pair_id, mechanism_category);
 
+-- Doctor panels and the audit trail
+CREATE INDEX idx_patients_primary_doctor ON patients (primary_doctor);
+CREATE INDEX idx_audit_log_occurred_at ON audit_log (occurred_at DESC);
+
 -- Composite index for clinician prescription screening (active regimens)
 CREATE INDEX idx_prescriptions_patient_status ON prescriptions (patient_id, status);
 CREATE INDEX idx_prescriptions_drug_id ON prescriptions (drug_id);
@@ -168,6 +172,7 @@ BEGIN
         ds.severity_level,
         string_agg(DISTINCT dm.mechanism_category, '; '),
         CASE 
+            WHEN ds.source_dataset = 'Curated educational subset' THEN 'Curated educational subset (standard pharmacology references)'
             WHEN ds.severity_level IS NOT NULL AND count(dm.mechanism_category) > 0 THEN 'DDInter+MecDDI'
             WHEN ds.severity_level IS NOT NULL THEN 'DDInter'
             ELSE 'MecDDI'
@@ -183,7 +188,7 @@ BEGIN
     WHERE pr1.patient_id = p_patient_id 
       AND pr1.status = 'ACTIVE' 
       AND pr2.status = 'ACTIVE'
-    GROUP BY dp.drug_a_id, dp.drug_b_id, da.canonical_name, db.canonical_name, ds.severity_level;
+    GROUP BY dp.drug_a_id, dp.drug_b_id, da.canonical_name, db.canonical_name, ds.severity_level, ds.source_dataset;
 
     -- 4. Return results table to caller
     RETURN QUERY

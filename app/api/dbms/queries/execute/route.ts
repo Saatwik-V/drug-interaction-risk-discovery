@@ -34,7 +34,7 @@ LEFT JOIN ddi_mechanisms dm ON dp.pair_id = dm.pair_id
 GROUP BY da.canonical_name, db.canonical_name, ds.severity_level, dp.created_at
 ORDER BY da.canonical_name;`,
     explanation:
-      'Harmonizes documented interaction pairs across heterogeneous sources (DDInter for severity and MecDDI for mechanism) using multi-table LEFT OUTER JOINs with string_agg.',
+      'Lists documented interaction pairs with their DDInter severity using multi-table LEFT OUTER JOINs with string_agg. The mechanism table is part of the schema but is empty in the public demo (the dataset that would fill it may not be redistributed), so the mechanism column is blank.',
   },
   2: {
     title: 'SELF-JOIN on Prescriptions (Unordered Patient Medication Pairs)',

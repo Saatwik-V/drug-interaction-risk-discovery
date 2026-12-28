@@ -12,8 +12,9 @@
  */
 import { ApiError } from '../api/errors';
 import { DEMO_DOCTOR_USERNAME, getDemoSettings, type DemoSettings } from '../config/env';
+import { DEMO_ADMIN_USERNAME, isDemoAccountName } from './accounts';
 
-export { DEMO_DOCTOR_USERNAME };
+export { DEMO_DOCTOR_USERNAME, DEMO_ADMIN_USERNAME };
 export { DEMO_BANNER_TEXT } from '../config/env';
 
 /** A visitor hit one of the demo caps. HTTP 409 with a message that is safe and friendly to show. */
@@ -22,6 +23,23 @@ export class DemoLimitError extends ApiError {
   constructor(message: string) {
     super(message, 409);
     this.name = 'DemoLimitError';
+  }
+}
+
+/**
+ * An action the public demo administrator may not perform. HTTP 403 with code DEMO_RESTRICTED, a plain
+ * explanation, and the statements that WOULD have run for a real administrator (so the demo still teaches
+ * what the action does without letting a stranger lock everyone else out of a shared demo).
+ */
+export class DemoRestrictedError extends ApiError {
+  readonly code = 'DEMO_RESTRICTED';
+  constructor(
+    public readonly action: string,
+    public readonly explanation: string,
+    public readonly wouldRun: string[]
+  ) {
+    super(`Disabled in the public demo: ${action}. A real administrator could do this; the demo administrator cannot.`, 403);
+    this.name = 'DemoRestrictedError';
   }
 }
 
@@ -48,12 +66,18 @@ export function demoSettings(): DemoSettings | null {
 }
 
 /**
- * True for the one public account in demo mode. Its password is public, so a per-username
+ * True for any of the public demo accounts in demo mode (the demo doctors and the demo administrator, which share
+ * one public password). Their password is public, so a per-username
  * lockout would only let a stranger lock every visitor out by failing five times; the
  * per-IP throttle still applies to it.
  */
 export function isPublicDemoAccount(username: string, settings: DemoSettings | null = getDemoSettings()): boolean {
-  return settings !== null && username.trim().toLowerCase() === settings.doctorUsername;
+  return settings !== null && isDemoAccountName(username);
+}
+
+/** True for the public demo administrator while demo mode is on. The real `admin` is never matched. */
+export function isDemoAdminUsername(username: string, settings: DemoSettings | null = getDemoSettings()): boolean {
+  return settings !== null && username.trim().toLowerCase() === DEMO_ADMIN_USERNAME;
 }
 
 /** What the login page may show. Only called when demo mode is on. */

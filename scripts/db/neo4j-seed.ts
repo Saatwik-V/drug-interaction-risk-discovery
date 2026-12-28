@@ -21,11 +21,19 @@ export function splitCypher(source: string): string[] {
 
 export const NEO4J_SEED_FILES = ['01_constraints.cypher', '02_import.cypher'] as const;
 
+/** Removes every node this project creates (drugs, enzymes/transporters, effects) with their relationships. */
+export const NEO4J_WIPE_STATEMENT = 'MATCH (n) WHERE n:Drug OR n:Target OR n:Effect DETACH DELETE n';
+
 export async function applyNeo4jSeed(
   run: (statement: string) => Promise<unknown>,
   log: (line: string) => void = console.log,
-  baseDir = path.join('database', 'neo4j')
+  baseDir = path.join('database', 'neo4j'),
+  options: { wipe?: boolean } = {}
 ): Promise<void> {
+  if (options.wipe) {
+    log('-> clearing the existing graph (--reset-data)');
+    await run(NEO4J_WIPE_STATEMENT);
+  }
   for (const file of NEO4J_SEED_FILES) {
     const statements = splitCypher(readFileSync(path.join(baseDir, file), 'utf8'));
     log(`-> database/neo4j/${file} (${statements.length} statements)`);
