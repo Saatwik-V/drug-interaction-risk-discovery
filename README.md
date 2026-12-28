@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-<img src="docs/assets/landing-desktop.png" width="100%" alt="RxGraph landing page: an animated graph of ten drugs with the chain warfarin, amiodarone, simvastatin highlighted">
+<img src="docs/assets/live-patient.png" width="100%" alt="The live demo: a patient page where a pairwise lookup finds 12 interactions and the graph finds 25, with severity filters and a findings list">
 </p>
 
 **RxGraph** finds drug interactions that sit two or three drugs away, which pairwise checks miss. PostgreSQL holds the
@@ -18,60 +18,57 @@ Every result is shown as evidence for a clinician to review, never as a proven i
 
 ## Watch the walkthrough
 
-https://github.com/user-attachments/assets/7f4a48be-d55d-4cf4-839e-3bb7b294d6f4
+<a href="docs/assets/walkthrough.mp4"><img src="docs/assets/walkthrough-poster.jpg" width="100%" alt="Play the 68-second walkthrough video"></a>
 
-<sub>About 50 seconds: the problem, the approach, how it fits together, then a real run of the project's data-invariant tests (11 passed when recorded; there are now 15 Python tests).</sub>
+<sub>About 68 seconds, no sound: the problem, the approach, how it fits together, then real screenshots of the deployed demo (click the image to play the video).</sub>
 
 ## Live demo
 
-**Live demo: https://rxgraph-demo.vercel.app** (sign in with the demo doctor account shown on the login page; the first load after a quiet spell can take several seconds while the free database wakes up).
+**Live demo: https://rxgraph-demo.vercel.app**. The login page has a one-click chooser: four demo doctors, each with their own synthetic patients, and a read-only demo admin. The shared demo password is shown on the page by design. The first load after a quiet spell can take several seconds while the free database wakes up.
 
 It runs on free tiers only: Next.js on Vercel (free), PostgreSQL on Neon (free), Neo4j on Aura (free), a one-command database bootstrap
-(`npm run deploy:bootstrap`) and a public demo mode with a shared demo doctor account, data caps and a banner. The demo uses synthetic data only and is not medical advice.
-How it is built, what each free service limits, and the steps to deploy: [docs/07-deployment.md](docs/07-deployment.md).
+(`npm run deploy:bootstrap`) and a public demo mode with data caps, a banner and a demo admin that cannot change anything (the server refuses with the SQL that would have run). The demo uses synthetic data only and is not medical advice.
+The `/status` page asks the running app and both databases live and shows what is deployed. How it is built, what each free service limits, and the steps to deploy: [docs/07-deployment.md](docs/07-deployment.md).
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/assets/live-dashboard.png" alt="Dashboard: 24 hidden pathways across a doctor's 8 synthetic patients"></td>
+    <td width="33%"><img src="docs/assets/live-explore.png" alt="Explore: the most severe interactions of three searched drugs, ranked and capped"></td>
+    <td width="33%"><img src="docs/assets/live-status.png" alt="System status: Vercel, Neon and Aura healthy, CI passing on main"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Dashboard</sub></td>
+    <td align="center"><sub>Explore the graph</sub></td>
+    <td align="center"><sub>System status</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots are of the deployed demo, taken on the real Neon and Aura databases.</sub>
 
 ## The problem
 
 Most interaction checkers look at two drugs at a time. But a patient on several medicines can have a risk that only shows up through a third drug.
 
 ```text
-Warfarin ──(Major)── Amiodarone ──(Major)── Simvastatin
-   └──────────── no direct record in the demo data ────────────┘
+Hydrochlorothiazide ──(Moderate)── Ibuprofen ──(Moderate)── Losartan
+        └──────── no direct record in the demo data ────────┘
 ```
 
-In the demo data there are records for warfarin with amiodarone and for amiodarone with simvastatin, but none for warfarin with simvastatin.
-A pairwise check says nothing. A graph search finds amiodarone sitting between them, with the severity of each link, and flags the chain
-for a clinician to look at. A path is a candidate for review, not proof of an interaction.
+Take the demo patient Leilani Okoro, on six medicines. A pairwise lookup finds 12 documented interactions. The graph finds 25 findings:
+those 12 plus 13 chains that run through other drugs. One of them is hydrochlorothiazide, ibuprofen, losartan: there is no documented record for
+hydrochlorothiazide with losartan, but ibuprofen has a record with each of them. A path is a candidate for review, not proof of an interaction.
 
 ## Features
 
 - **Screens a regimen:** pick a synthetic patient and check their prescriptions for documented interactions (PostgreSQL join).
-- **Follows chains:** a bounded search of 2 to 3 hops through the interaction graph (Neo4j).
+- **Follows chains:** a bounded search of 2 to 3 hops through the interaction graph (Neo4j), shown as direct pairs, then pathways through 1 and through 2 other drugs, with counts that add up.
+- **Explores any drug:** search up to four drugs and see their most severe interactions first, then step outward. Results are ranked and capped per step, and the page says how many it is showing out of how many exist.
+- **Lets you change the regimen:** add or remove a medicine and see which pathways appear or disappear.
 - **Explains every finding:** pick a result and a side panel shows each link with its severity, mechanism category and data source, plus a query to verify it in pgAdmin or Neo4j Browser.
 - **Is honest when something fails:** if Neo4j is unreachable the screen says "unknown", not "no risk".
 - **Keeps roles apart:** doctors and admins see different pages, enforced in the app *and* by PostgreSQL privileges (a doctor can insert findings but not change them).
 - **DBMS Studio:** run constraints (RESTRICT, CASCADE), BEFORE and AFTER triggers, a stored function, recursive CTEs, window functions, `CREATE USER`/`GRANT` and graph CRUD live, each with a "verify on disk" query.
 - **Secure by default:** no secrets in git, validated configuration, validated input, login throttling, security headers.
-
-<p align="center">
-<img src="docs/assets/risk-analysis-desktop.png" width="100%" alt="Patient risk view: an SVG graph with the warfarin to amiodarone to simvastatin chain highlighted and a side panel explaining why it is flagged">
-</p>
-
-<table>
-  <tr>
-    <td width="33%"><img src="docs/assets/login-desktop.png" alt="Login page"></td>
-    <td width="33%"><img src="docs/assets/dashboard-desktop.png" alt="Patient registry"></td>
-    <td width="33%"><img src="docs/assets/dbms-studio-desktop.png" alt="DBMS Studio"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Sign in</sub></td>
-    <td align="center"><sub>Patient registry</sub></td>
-    <td align="center"><sub>DBMS Studio</sub></td>
-  </tr>
-</table>
-
-<sub>Screenshots are captured from the running app by `scripts/capture-screenshots.ts` using only the seeded demo data.
-In the environment that produced them the graph database was the **test-only fake Bolt server** serving the same demo graph; see [docs/03-build-run-test.md](docs/03-build-run-test.md).</sub>
 
 ## How it works
 
@@ -140,28 +137,26 @@ make verify     # plus production build, integration, auth, hardening and browse
 Measured on Next.js 16.5.3 with PostgreSQL 16.16 and Node 22.23.5. **Neo4j was the test-only fake in these local runs**
 (no Neo4j or Docker in the build sandbox); CI runs the same suites against a real `neo4j:5` container.
 
-| Command | Result |
+| Command | Covers |
 |---|---|
-| `npm run test:unit` | 124 passed |
-| `npm run test:python` | 15 passed |
-| `npm run test:integration` | 30 passed (fake Neo4j) |
-| `npm run test:auth` | 26 passed |
-| `npm run test:hardening` | 50 passed (including PostgreSQL denying a doctor UPDATE and DELETE on findings) |
-| `npm run test:hosted` | 27 passed (deep health check, graph and database outages, production headers) |
-| `npm run test:e2e` | 8 passed (4 browser tests at 1440 px and 390 px) |
-| `npm run test:demo` | 49 passed (public demo: caps, banner, throttling, a demo doctor cannot reach admin features, 4 browser tests) |
-| `npm run test:bootstrap` | 36 passed (the deployment bootstrap against a throw-away database) |
-| `bash scripts/mutation-sanity.sh` | 16 of 16 deliberately planted bugs caught ([output](docs/results/mutation-sanity.txt)) |
+| `npm run test:unit` | 223 passed when last run (graph budgets, severity ranking, validation, UI models) |
+| `npm run test:python` | the data pipeline invariants |
+| `npm run test:integration`, `test:auth`, `test:hardening`, `test:hosted` | API, login and roles, PostgreSQL privileges (a doctor cannot UPDATE or DELETE findings), outages and headers |
+| `npm run test:e2e`, `npm run test:demo` | browser tests at 1440 px and 390 px, and the public demo's caps, banner and throttling |
+| `npm run test:bootstrap` | the deployment bootstrap against a throw-away database |
+| `bash scripts/mutation-sanity.sh` | deliberately planted bugs the tests must catch ([output](docs/results/mutation-sanity.txt)) |
 | `npm run lint`, `npm run typecheck`, `npm run build`, `npm run check:secrets` | pass |
+
+Only the unit count is repeated here, because it was re-run for this README. CI runs every suite above on each push to `main`, with a real PostgreSQL 16 and a real `neo4j:5` container, and the current result is on the live `/status` page.
 
 ## Limitations (stated plainly)
 
 - Candidate pathways are hypotheses, not clinical findings. This is a database-systems prototype on synthetic patients, not a prescribing tool.
-- The demo graph is a 343-drug subset of DDInter (many pairs are unrated there). The enzyme layer is a small curated set, not a pharmacology reference. No benchmark numbers are claimed.
+- The demo graph is a 343-drug subset of DDInter (many pairs are unrated there, and the explorer hides unrated and Minor ones by default). The enzyme layer is a small curated set of 10 enzymes and transporters, not a pharmacology reference. No benchmark numbers are claimed.
 - Login throttling is in memory (resets on restart); sessions cannot be revoked before they expire (8 hours).
 - Runs on Next.js 16 and React 19. `npm audit` reports 0 vulnerabilities; the upgrade is written up in [docs/06-nextjs-16-upgrade.md](docs/06-nextjs-16-upgrade.md). Nine fetch-on-mount effects still carry a lint exception (a tracked follow-up).
 - Docker Compose and macOS instructions were written but not run by the author of this branch.
-- The hosted deployment (Vercel, Neon, Aura) has been prepared and tested against local and CI databases, but has not been run on the real services yet; [docs/07-deployment.md](docs/07-deployment.md) lists what is unverified.
+- The hosted demo runs on Vercel, Neon and Aura free tiers and has been checked end to end as a doctor. Not yet confirmed: whether the daily keep-alive ping is enough to stop Aura Free pausing after 72 idle hours, the demo at real phone widths, and query timing under load; [docs/07-deployment.md](docs/07-deployment.md) lists what is unverified.
 - The old demo passwords remain in git history. Do not reuse them anywhere.
 
 ## Project structure
