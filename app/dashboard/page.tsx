@@ -7,6 +7,10 @@ import { Plus, Search, Trash2 } from 'lucide-react';
 import AddPatientModal from '@/components/modals/AddPatientModal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { SeverityGlyph } from '@/components/ui/SeverityPill';
+import Tile from '@/components/ui/Tile';
+import Stat from '@/components/ui/Stat';
+import SegmentedTabs from '@/components/ui/SegmentedTabs';
+import ControlGroup from '@/components/ui/ControlGroup';
 import { useToast } from '@/components/ui/Toast';
 import { api, type AlertRow, type Patient, type PatientRisk, type SessionUser } from '@/lib/ui/api';
 import { errorMessage } from '@/lib/ui/error-message';
@@ -172,10 +176,10 @@ function Dashboard() {
           <h1>Patients</h1>
           <p>
             {user ? `Signed in as ${user.fullName || user.username}. ` : ''}
-            {loading ? 'Loading the panel.' : `${patients.length} synthetic ${patients.length === 1 ? 'patient' : 'patients'}, ${screened} screened.`}
+            {loading ? 'Loading the panel.' : `${patients.length} synthetic ${patients.length === 1 ? 'patient' : 'patients'}, ${screened} screened. Highest risk first.`}
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}><Plus size={15} /> Add Synthetic Patient</button>
+        <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}><Plus size={15} /> Add synthetic patient</button>
       </div>
 
       {error && (
@@ -186,10 +190,23 @@ function Dashboard() {
       )}
 
       {!error && (
-        <section className="overview" aria-label="Panel overview">
-          <div className="ov-block">
+        <section className="bento dash-bento" aria-label="Panel overview">
+          <Tile as="div" tone="gold" className="dash-focus" data-testid="dash-focus">
+            <div>
+              <h2 className="h-sm">Hidden pathways</h2>
+              <p className="small muted" style={{ marginTop: 4 }}>Chains of documented pairs that a table lookup cannot see.</p>
+            </div>
+            <Stat
+              size="xl"
+              tone="gold"
+              value={alerts === null ? null : hiddenTotal}
+              label={alerts === null ? 'Counting' : `across ${patients.length} patients`}
+              hint={alerts === null ? undefined : summary.longest ? `The longest runs through ${summary.longest - 1} other ${summary.longest - 1 === 1 ? 'drug' : 'drugs'} (${summary.longest} hops).` : 'None found in the saved screenings.'}
+            />
+          </Tile>
+          <Tile className="dash-dist">
             <h2 className="h-sm">Highest severity per patient</h2>
-            {alerts === null ? <div className="skeleton" style={{ height: 26 }} /> : (
+            {alerts === null ? <div className="skeleton" style={{ height: 26, marginTop: 14 }} /> : (
               <>
                 <div className="dist" role="img" aria-label={`Of ${patients.length} patients: ${dist.Major} Major, ${dist.Moderate} Moderate, ${dist.Minor} Minor, ${dist.None} none found, ${dist.Unscreened} not screened`}>
                   {(['Major', 'Moderate', 'Minor', 'None', 'Unscreened'] as const).map((k) => dist[k] > 0 && (
@@ -205,106 +222,112 @@ function Dashboard() {
                 </ul>
               </>
             )}
-          </div>
-          <div className="ov-block">
-            <h2 className="h-sm">Hidden pathways</h2>
-            <p className="ov-big tabular">{alerts === null ? '...' : hiddenTotal}</p>
-            <p className="small muted">
-              {alerts === null ? '' : `candidate pathways across the panel that a pairwise lookup cannot see${summary.longest ? `. The longest is ${summary.longest} hops.` : '.'}`}
-            </p>
-          </div>
-          <div className="ov-block">
+          </Tile>
+          <Tile className="dash-drugs">
             <h2 className="h-sm">Drugs in the most Major findings</h2>
-            {alerts === null ? <div className="skeleton" style={{ height: 80 }} /> : summary.drugCounts.length === 0 ? (
-              <p className="small muted">No Major findings in the saved screenings.</p>
+            {alerts === null ? <div className="skeleton" style={{ height: 80, marginTop: 12 }} /> : summary.drugCounts.length === 0 ? (
+              <p className="small muted" style={{ marginTop: 8 }}>No Major findings in the saved screenings.</p>
             ) : (
               <ul className="bars">
-                {summary.drugCounts.map(([d, n]) => (
+                {summary.drugCounts.slice(0, 5).map(([d, n]) => (
                   <li key={d}><span className="bars-label">{d}</span><span className="bars-track"><span className="bars-fill" style={{ width: `${(n / maxDrug) * 100}%` }} /></span><span className="tabular bars-n">{n}</span></li>
                 ))}
               </ul>
             )}
-          </div>
-          <p className="ov-src small muted">Figures come from the latest saved screening of each patient (the assessment history), not from a new run.</p>
+          </Tile>
+          <p className="dash-src small muted">Figures come from the latest saved screening of each patient (the assessment history), not from a new run.</p>
         </section>
       )}
 
-      <div className="toolbar">
+      <Tile className="dash-tools" aria-label="Find patients">
         {hasPanels && (
-          <div className="seg" role="group" aria-label="Which patients">
-            <button type="button" className={`seg-btn${effectiveScope === 'mine' ? ' on' : ''}`} aria-pressed={effectiveScope === 'mine'} onClick={() => setScope('mine')} data-testid="scope-mine">My panel ({panelMine.length})</button>
-            <button type="button" className={`seg-btn${effectiveScope === 'all' ? ' on' : ''}`} aria-pressed={effectiveScope === 'all'} onClick={() => setScope('all')} data-testid="scope-all">All patients ({allPatients.length})</button>
-          </div>
+          <ControlGroup label="Panel">
+            <SegmentedTabs
+              label="Which patients"
+              value={effectiveScope}
+              onChange={setScope}
+              options={[
+                { value: 'mine', label: `My panel (${panelMine.length})`, testId: 'scope-mine' },
+                { value: 'all', label: `All patients (${allPatients.length})`, testId: 'scope-all' },
+              ]}
+            />
+          </ControlGroup>
         )}
-        <div className="search">
-          <Search size={15} aria-hidden="true" />
-          <input type="search" placeholder="Search by name, MRN or condition" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search patients" />
-        </div>
-        <div className="seg" role="group" aria-label="Filter patients">
-          {([['all', 'All'], ['major', 'Has Major'], ['hidden', 'Has hidden pathway'], ['unscreened', 'Not screened']] as Array<[Filter, string]>).map(([k, label]) => (
-            <button key={k} type="button" className={`seg-btn${filter === k ? ' on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{label}</button>
-          ))}
-        </div>
-        <label className="sort">
-          <span className="muted small">Sort by</span>
-          <select className="form-select" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+        <ControlGroup label="Search" className="search-group">
+          <div className="search">
+            <Search size={15} aria-hidden="true" />
+            <input type="search" placeholder="Name, MRN or condition" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search patients" />
+          </div>
+        </ControlGroup>
+        <ControlGroup label="Filter">
+          <SegmentedTabs
+            label="Filter patients"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'major', label: 'Has Major' },
+              { value: 'hidden', label: 'Has hidden pathway' },
+              { value: 'unscreened', label: 'Not screened' },
+            ]}
+          />
+        </ControlGroup>
+        <ControlGroup label="Sort by">
+          <select className="form-select" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort by">
             <option value="risk">Highest risk</option>
             <option value="hidden">Most hidden pathways</option>
             <option value="meds">Most medicines</option>
             <option value="name">Name</option>
           </select>
-        </label>
-      </div>
+        </ControlGroup>
+      </Tile>
 
-      <div className="panel table-panel">
-        {loading ? (
-          <div role="status" aria-label="Loading patients">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton" style={{ height: 46, marginBottom: 8 }} />)}</div>
-        ) : rows.length === 0 ? (
-          <div className="empty">
-            <strong>{patients.length === 0 ? 'No patients yet' : 'No patient matches'}</strong>
-            {patients.length === 0 ? 'Add a synthetic patient to start screening.' : 'Clear the search or change the filter.'}
-          </div>
-        ) : (
-          <div className="table-responsive">
-            <table className="table patient-table">
-              <thead>
-                <tr><th>Patient</th><th>Medicines</th><th>Risk summary</th><th>Longest hidden pathway</th><th /></tr>
-              </thead>
-              <tbody>
-                {rows.map((p, rowIx) => {
-                  const r = riskOf(p);
-                  return (
-                    <tr key={p.patient_id} data-testid="patient-row" data-tour={rowIx === 0 ? 'patient-row' : undefined}>
-                      <td>
-                        <Link href={`/patients/${p.patient_id}`} className="pt-link no-underline"><strong>{p.full_name}</strong></Link>
-                        <div className="muted small">{p.primary_condition || 'No condition recorded'}, <span className="mono">{p.mrn}</span></div>
-                      </td>
-                      <td className="tabular">{p.active_medication_count ?? 0}</td>
-                      <td>
-                        {r ? (
-                          <span className="risk-chips">
-                            {r.major > 0 && <span className="rc rc-major"><SeverityGlyph severity="Major" size={9} />{r.major} Major</span>}
-                            {r.moderate > 0 && <span className="rc rc-moderate"><SeverityGlyph severity="Moderate" size={9} />{r.moderate} Moderate</span>}
-                            {r.minor > 0 && <span className="rc rc-minor"><SeverityGlyph severity="Minor" size={9} />{r.minor} Minor</span>}
-                            {r.major + r.moderate + r.minor === 0 && <span className="muted small">None found</span>}
-                          </span>
-                        ) : (
-                          <span className="muted small">Not screened yet</span>
-                        )}
-                      </td>
-                      <td>{r ? (r.hidden > 0 ? <span><strong className="tabular">{r.longestHop}</strong> hops <span className="muted small">({r.hidden} hidden)</span></span> : <span className="muted small">None</span>) : <span className="muted small">Not screened</span>}</td>
-                      <td className="right">
-                        <Link href={`/patients/${p.patient_id}`} className="btn btn-secondary btn-sm">Open</Link>{' '}
-                        <button type="button" className="btn btn-ghost btn-sm" aria-label={`Delete ${p.full_name}`} onClick={() => setPendingDelete({ id: p.patient_id, name: p.full_name })}><Trash2 size={14} /></button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {loading ? (
+        <div role="status" aria-label="Loading patients" className="pgrid">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton" style={{ height: 170 }} />)}</div>
+      ) : rows.length === 0 ? (
+        <Tile className="empty">
+          <strong>{patients.length === 0 ? 'No patients yet' : 'No patient matches'}</strong>
+          {patients.length === 0 ? 'Add a synthetic patient to start screening.' : 'Clear the search or change the filter.'}
+        </Tile>
+      ) : (
+        <ul className="pgrid" aria-label="Patients">
+          {rows.map((p, rowIx) => {
+            const r = riskOf(p);
+            return (
+              <li key={p.patient_id} className="tile pcard" data-tilt data-testid="patient-row" data-tour={rowIx === 0 ? 'patient-row' : undefined}>
+                <div className="pcard-top">
+                  <div>
+                    <Link href={`/patients/${p.patient_id}`} className="pcard-name no-underline">{p.full_name}</Link>
+                    <p className="pcard-sub">{p.primary_condition || 'No condition recorded'} <span className="mono">{p.mrn}</span></p>
+                  </div>
+                  <div className="pcard-meds"><strong className="tabular">{p.active_medication_count ?? 0}</strong>medicines</div>
+                </div>
+                <div className="pcard-risk">
+                  {r ? (
+                    <>
+                      {r.major > 0 && <span className="rc rc-major"><SeverityGlyph severity="Major" size={9} />{r.major} Major</span>}
+                      {r.moderate > 0 && <span className="rc rc-moderate"><SeverityGlyph severity="Moderate" size={9} />{r.moderate} Moderate</span>}
+                      {r.minor > 0 && <span className="rc rc-minor"><SeverityGlyph severity="Minor" size={9} />{r.minor} Minor</span>}
+                      {r.major + r.moderate + r.minor === 0 && <span className="muted small">None found</span>}
+                    </>
+                  ) : (
+                    <span className="muted small">Not screened yet</span>
+                  )}
+                </div>
+                <div className="pcard-foot">
+                  <span>
+                    {r ? (r.hidden > 0 ? <><strong className="tabular">{r.hidden}</strong> hidden {r.hidden === 1 ? 'pathway' : 'pathways'}, longest {r.longestHop} hops</> : 'No hidden pathways') : 'Not screened'}
+                  </span>
+                  <span className="pcard-actions">
+                    <button type="button" className="btn btn-ghost btn-sm pcard-del" aria-label={`Delete ${p.full_name}`} onClick={() => setPendingDelete({ id: p.patient_id, name: p.full_name })}><Trash2 size={14} /></button>
+                    <span className="pcard-open" aria-hidden="true">Open</span>
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       <AddPatientModal isOpen={addOpen} onClose={() => setAddOpen(false)} onSuccess={() => { setAddOpen(false); addToast({ type: 'success', title: 'Patient created', message: 'The synthetic patient was saved in PostgreSQL.' }); load(); }} />
       <ConfirmDialog
