@@ -1,0 +1,13 @@
+[
+  {"id":"CYP3A4","kind":"enzyme","name":"CYP3A4","description":"Cytochrome P450 3A4: the most important drug-metabolising enzyme in liver and gut"},
+  {"id":"CYP2C9","kind":"enzyme","name":"CYP2C9","description":"Cytochrome P450 2C9: clears warfarin (S-isomer), many NSAIDs and sulfonylureas"},
+  {"id":"CYP2C19","kind":"enzyme","name":"CYP2C19","description":"Cytochrome P450 2C19: activates clopidogrel, clears omeprazole and citalopram"},
+  {"id":"CYP2D6","kind":"enzyme","name":"CYP2D6","description":"Cytochrome P450 2D6: clears many beta blockers, antidepressants and antipsychotics, activates codeine, tramadol and tamoxifen"},
+  {"id":"CYP1A2","kind":"enzyme","name":"CYP1A2","description":"Cytochrome P450 1A2: clears theophylline, tizanidine, olanzapine and duloxetine"},
+  {"id":"CYP2C8","kind":"enzyme","name":"CYP2C8","description":"Cytochrome P450 2C8: clears repaglinide and pioglitazone"},
+  {"id":"P-gp","kind":"transporter","name":"P-glycoprotein (P-gp)","description":"Efflux transporter in gut, liver, kidney and brain; limits absorption and speeds elimination of its substrates"},
+  {"id":"OATP1B1","kind":"transporter","name":"OATP1B1","description":"Liver uptake transporter that moves statins into hepatocytes"},
+  {"id":"BCRP","kind":"transporter","name":"BCRP","description":"Breast cancer resistance protein: efflux transporter in gut and liver"},
+  {"id":"OCT2","kind":"transporter","name":"OCT2 / MATE","description":"Renal organic cation transport: clears metformin"},
+  {"id":"QT_PROLONGATION","name":"QT prolongation","description":"Delayed cardiac repolarisation that can lead to torsades de pointes","kind":"effect"}
+]

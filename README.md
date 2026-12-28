@@ -97,10 +97,12 @@ In SQL a three-step search needs repeated self-joins or a recursive query. In Ne
 | Stage | Size |
 |---|---|
 | Preprocessing of the DDInter and MecDDI sources (about 419 thousand raw records) | 219,040 canonical interaction pairs over 1,968 drugs, 0 invariant violations ([audit report](docs/reviews/PHASE1_AGENT_AUDIT.md)) |
-| Demo databases seeded by this repository | 10 drugs, 9 interaction pairs, 4 synthetic patients |
+| Demo databases seeded by this repository | 343 drugs, 20,217 interaction pairs (a DDInter subset: 1,298 Major, 6,529 Moderate, 706 Minor, 11,684 unrated), 36 synthetic patients with 215 prescriptions; a small curated enzyme and transporter layer for hypotheses |
 
 The preprocessing figures come from the recorded pipeline run; the raw CSVs are not in this repository (licensing), so that run was not repeated for this README.
-Loading the full processed dataset into the demo databases is not enabled in the import script.
+Only the DDInter subset (CC BY-NC-SA 4.0, in its own directory with its own notice: [data/ddinter-subset/NOTICE.md](data/ddinter-subset/NOTICE.md)) is in the demo and in this repository. Nothing derived from MecDDI (all rights reserved) is committed or shown. Details, provenance and how to rebuild the subset: [docs/08-v2-data-and-api.md](docs/08-v2-data-and-api.md).
+
+**Data attribution.** Drug-interaction data: DDInter (Xiong G, et al., *Nucleic Acids Research* 50(D1):D1200-D1207, 2022; http://ddinter.scbdd.com), licensed CC BY-NC-SA 4.0; this demo is educational and non-commercial, uses synthetic patients and is not clinical advice. The code is MIT; the data under `data/ddinter-subset/` and the seed files that embed it are CC BY-NC-SA 4.0.
 
 ## What the database design shows
 
@@ -155,7 +157,7 @@ Measured on Next.js 16.5.3 with PostgreSQL 16.16 and Node 22.23.5. **Neo4j was t
 ## Limitations (stated plainly)
 
 - Candidate pathways are hypotheses, not clinical findings. This is a database-systems prototype on synthetic patients, not a prescribing tool.
-- The demo graph is small (10 drugs). No benchmark numbers are claimed.
+- The demo graph is a 343-drug subset of DDInter (many pairs are unrated there). The enzyme layer is a small curated set, not a pharmacology reference. No benchmark numbers are claimed.
 - Login throttling is in memory (resets on restart); sessions cannot be revoked before they expire (8 hours).
 - Runs on Next.js 16 and React 19. `npm audit` reports 0 vulnerabilities; the upgrade is written up in [docs/06-nextjs-16-upgrade.md](docs/06-nextjs-16-upgrade.md). Nine fetch-on-mount effects still carry a lint exception (a tracked follow-up).
 - Docker Compose and macOS instructions were written but not run by the author of this branch.

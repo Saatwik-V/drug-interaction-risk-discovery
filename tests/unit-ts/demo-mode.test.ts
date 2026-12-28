@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getDemoSettings, isDemoMode, ConfigError } from '../../lib/config/env';
 import {
-  DemoLimitError, demoLimitError, demoLimitMessage, demoLoginInfo, isPublicDemoAccount,
+  DemoLimitError, demoLimitError, demoLimitMessage, demoLoginInfo, isDemoAdminUsername, isPublicDemoAccount,
 } from '../../lib/demo/demo-mode';
 import { toErrorResponse } from '../../lib/api/respond';
 import { upsertAccount, UPSERT_ACCOUNT_SQL } from '../../scripts/db/accounts';
@@ -51,6 +51,10 @@ test('only the demo account is "public", only in demo mode, whatever the letter 
   assert.equal(isPublicDemoAccount('admin', s), false);
   assert.equal(isPublicDemoAccount('dr_sharma', s), false);
   assert.equal(isPublicDemoAccount('demo_doctor', null), false);
+  assert.equal(isPublicDemoAccount('demo_admin', s), true, 'the demo administrator shares the public password too');
+  assert.equal(isDemoAdminUsername('demo_admin', s), true);
+  assert.equal(isDemoAdminUsername('demo_admin', null), false, 'outside demo mode nobody is the demo administrator');
+  assert.equal(isDemoAdminUsername('admin', s), false, 'the real admin is never the demo administrator');
 });
 
 test('the login info contains the demo doctor and the limits, and nothing about any admin', () => {

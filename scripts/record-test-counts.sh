@@ -20,4 +20,6 @@ run hardening   "PASSED|passed|FAILED|failed"     npm run --silent test:hardenin
 run hosted      "PASSED|passed|FAILED|failed"     npm run --silent test:hosted
 run e2e         "passed|failed"                   npm run --silent test:e2e
 run demo        "PASSED|FAILED|failed"            npm run --silent test:demo
+run v2          "PASSED|FAILED|failed"            npm run --silent test:v2
+run legacy      "PASSED|FAILED|failed"            npm run --silent test:legacy
 run bootstrap   "PASSED|FAILED|failed"            npm run --silent test:bootstrap

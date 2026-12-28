@@ -205,6 +205,13 @@ Result: 365 automated checks (124 + 15 + 30 + 26 + 50 + 27 + 8 + 49 + 36), the m
 
 The test count on the branch is now larger (see the table in [03](03-build-run-test.md)). The original "67" is still true; it is simply no longer the total.
 
+## v2 (data and backend)
+
+The demo moved from 10 drugs and 9 pairs to a 343-drug DDInter subset (20,217 pairs, CC BY-NC-SA 4.0, in its own directory), 36 synthetic patients across four doctors, a read-only demo
+administrator, a small curated enzyme and transporter layer for clearly labelled hypotheses, drug search, graph neighbourhood, prescription removal, a public status endpoint and recorded quality numbers.
+The 67 original assertions are unchanged in meaning (the integration, auth and Python suites still pass); expectations tied to the old 10-drug data were updated. Everything is described in [08-v2-data-and-api.md](08-v2-data-and-api.md).
+Three of the nine original hand-picked pairs are not in this copy of DDInter and were dropped rather than invented.
+
 ## A note on `AGENTS.md`
 
 The repository's `AGENTS.md` says agents must not run `git commit` or `git push` unless explicitly told to. You explicitly asked for every change to be

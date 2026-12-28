@@ -1,11 +1,12 @@
 /**
  * The demonstration interaction graph, as shown on the landing page.
  *
- * This is NOT invented data. It is a hand-copied mirror of the 10 :Drug nodes and
- * 9 :INTERACTS_WITH edges that database/neo4j/02_import.cypher loads into Neo4j.
- * tests/unit-ts/demo-graph.test.ts parses that Cypher file and fails if this
- * constant ever drifts from it. Severities come from the same file (DDInter /
- * MecDDI categories); the app does not make any severity up.
+ * This is NOT invented data. It is a hand-copied mirror of the first 10 :Drug nodes and the Major and
+ * Moderate DDInter :INTERACTS_WITH edges between them (a small part of the larger graph that
+ * database/neo4j/02_import.cypher loads into Neo4j, generated from data/ddinter-subset, CC BY-NC-SA 4.0).
+ * Minor and unrated DDInter pairs among the ten are left out of the picture only to keep it readable.
+ * tests/unit-ts/demo-graph.test.ts compares it with the dataset and fails if this constant ever drifts
+ * from it. The app does not make any severity up.
  */
 
 export type DemoSeverity = 'Major' | 'Moderate';
@@ -40,19 +41,27 @@ export const DEMO_EDGES: DemoEdge[] = [
   { a: 'warfarin', b: 'aspirin', severity: 'Major' },
   { a: 'warfarin', b: 'ibuprofen', severity: 'Major' },
   { a: 'warfarin', b: 'amiodarone', severity: 'Major' },
-  { a: 'amiodarone', b: 'simvastatin', severity: 'Major' },
-  { a: 'simvastatin', b: 'clarithromycin', severity: 'Major' },
-  { a: 'amiodarone', b: 'metoprolol', severity: 'Moderate' },
+  { a: 'warfarin', b: 'clarithromycin', severity: 'Major' },
+  { a: 'warfarin', b: 'fluoxetine', severity: 'Moderate' },
+  { a: 'warfarin', b: 'tramadol', severity: 'Moderate' },
+  { a: 'aspirin', b: 'ibuprofen', severity: 'Major' },
   { a: 'aspirin', b: 'lisinopril', severity: 'Moderate' },
-  { a: 'fluoxetine', b: 'tramadol', severity: 'Major' },
-  { a: 'metoprolol', b: 'fluoxetine', severity: 'Moderate' },
+  { a: 'aspirin', b: 'fluoxetine', severity: 'Moderate' },
+  { a: 'ibuprofen', b: 'metoprolol', severity: 'Moderate' },
+  { a: 'ibuprofen', b: 'lisinopril', severity: 'Moderate' },
+  { a: 'ibuprofen', b: 'fluoxetine', severity: 'Moderate' },
+  { a: 'amiodarone', b: 'simvastatin', severity: 'Major' },
+  { a: 'amiodarone', b: 'clarithromycin', severity: 'Major' },
+  { a: 'simvastatin', b: 'clarithromycin', severity: 'Major' },
+  { a: 'clarithromycin', b: 'fluoxetine', severity: 'Moderate' },
+  { a: 'clarithromycin', b: 'tramadol', severity: 'Moderate' },
 ];
 
 /**
- * Paths the hero animation walks. warfarin and simvastatin have NO direct edge in
- * the graph: the 2-hop chain is the "hidden" interaction the product exists to find.
+ * Paths the hero animation walks. In each path the two end drugs have no direct Major or Moderate documented
+ * edge in the full graph, so the chain is the "hidden" interaction the product exists to find.
  */
 export const DEMO_PATHS: string[][] = [
   ['warfarin', 'amiodarone', 'simvastatin'],
-  ['warfarin', 'amiodarone', 'simvastatin', 'clarithromycin'],
+  ['aspirin', 'warfarin', 'amiodarone', 'simvastatin'],
 ];

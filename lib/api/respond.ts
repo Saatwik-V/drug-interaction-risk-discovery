@@ -12,7 +12,7 @@ import { AuthError } from '../auth/errors';
 import { ConfigError } from '../config/env';
 import { ApiError } from './errors';
 import { GraphUnavailableError } from '../neo4j/errors';
-import { DemoLimitError } from '../demo/demo-mode';
+import { DemoLimitError, DemoRestrictedError } from '../demo/demo-mode';
 
 export { ApiError };
 
@@ -76,6 +76,14 @@ export function toErrorResponse(error: unknown): NextResponse {
     const res = errorResponse(error.message, 503, { code: error.code, retryable: true });
     res.headers.set('Retry-After', '30');
     return res;
+  }
+  if (error instanceof DemoRestrictedError) {
+    return errorResponse(error.message, 403, {
+      code: error.code,
+      action: error.action,
+      explanation: error.explanation,
+      wouldRun: error.wouldRun,
+    });
   }
   if (error instanceof DemoLimitError) {
     return errorResponse(error.message, error.status, { code: error.code });

@@ -1,42 +1,100 @@
 /**
- * In-memory copy of the demo graph, loaded by PARSING database/neo4j/02_import.cypher
- * (so the fake can never drift from the seed file), plus the handful of graph
+ * In-memory copy of the demo graph, built from the curated dataset (data/curated/*.json, the same source the
+ * seed files are generated from, so the fake can never drift from the seed), plus the handful of graph
  * operations the app's Cypher queries perform.
  *
- * TEST SUPPORT ONLY. This is NOT a Cypher engine: fake-server.ts recognises the
- * app's specific queries by their text and calls these functions. Whether the
- * Cypher itself is correct is checked in CI against a real Neo4j container.
+ * TEST SUPPORT ONLY. This is NOT a Cypher engine: fake-server.ts recognises the app's specific queries by
+ * their text and calls these functions; chains, hypotheses and neighbourhoods are answered by the pure
+ * TypeScript ReferenceGraph (lib/curated/reference-graph.ts). Whether the Cypher itself is correct is checked
+ * in CI against a real Neo4j container.
  */
-import { readFileSync } from 'fs';
-import path from 'path';
+import { loadDataset, type Dataset, type CuratedInteraction } from '../../../lib/curated/dataset';
+import { ReferenceGraph } from '../../../lib/curated/reference-graph';
 
 export interface DrugNode { drug_id?: number; canonical_name: string; pubchem_cid?: string; drug_type?: string; therapeutic_class?: string }
-export interface Edge { id: number; a: string; b: string; pair_id?: number; severity_level: string; mechanism_categories: string[]; evidence_sources: string }
+export interface Edge { id: number; a: string; b: string; pair_id?: number; severity_level: string; mechanism_categories: string[]; evidence_sources: string; note?: string }
 
 export class GraphStore {
   nodes = new Map<string, DrugNode & { _id: number }>(); // key = canonical_name
   edges: Edge[] = [];
+  dataset: Dataset = loadDataset();
   private nextId = 1;
 
-  static fromSeedFile(root = process.cwd()): GraphStore {
-    const text = readFileSync(path.join(root, 'database/neo4j/02_import.cypher'), 'utf8')
-      .split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  /** `root` is accepted for backwards compatibility with callers that passed the repository root. */
+  static fromSeedFile(_root = process.cwd()): GraphStore {
     const g = new GraphStore();
-    const byId = new Map<number, string>();
-    for (const m of text.matchAll(/\{id:\s*(\d+),\s*name:\s*"([^"]+)",\s*pubchem:\s*"([^"]*)",\s*type:\s*"([^"]*)",\s*class:\s*"([^"]*)"\}/g)) {
-      const [, id, name, pubchem, type, cls] = m;
-      byId.set(Number(id), name);
-      g.nodes.set(name, { _id: g.nextId++, drug_id: Number(id), canonical_name: name, pubchem_cid: pubchem, drug_type: type, therapeutic_class: cls });
-    }
-    for (const m of text.matchAll(/id_a:\s*(\d+),\s*id_b:\s*(\d+),\s*pair_id:\s*(\d+),\s*severity:\s*"([^"]+)",\s*mechanisms:\s*\[([^\]]*)\],\s*source:\s*"([^"]+)"/g)) {
-      const [, ia, ib, pair, sev, mech, src] = m;
-      g.edges.push({
-        id: g.nextId++, a: byId.get(Number(ia))!, b: byId.get(Number(ib))!, pair_id: Number(pair),
-        severity_level: sev, mechanism_categories: [...mech.matchAll(/"([^"]+)"/g)].map((x) => x[1]), evidence_sources: src,
+    g.reset();
+    return g;
+  }
+
+  /**
+   * What the LIVE databases hold before the v2 reseed: the original 10 drugs and 9 pairs, no enzyme or transporter
+   * nodes, no notes. Used to prove the deployed app still works against them. Severities are the ones the old
+   * seed carried (all DDInter levels); no mechanism text is included.
+   */
+  static legacyV1(): GraphStore {
+    const g = new GraphStore();
+    const ds = g.dataset;
+    const original: Array<[number, number, 'Major' | 'Moderate']> = [
+      [1, 2, 'Major'], [1, 3, 'Major'], [1, 4, 'Major'], [4, 5, 'Major'], [5, 6, 'Major'],
+      [4, 7, 'Moderate'], [2, 8, 'Moderate'], [9, 10, 'Major'], [7, 9, 'Moderate'],
+    ];
+    const name = new Map(ds.drugs.map((d) => [d.id, d.name]));
+    g.dataset = {
+      ...ds,
+      drugs: ds.drugs.filter((d) => d.id <= 10),
+      targets: [],
+      roles: [],
+      interactions: original.map(([a, b, severity], i) => ({
+        pairId: 1001 + i, drugA: a, drugB: b, drugAName: name.get(a)!, drugBName: name.get(b)!,
+        severity, mechanisms: [], note: '', source: 'DDInter',
+      })),
+    };
+    g.reset();
+    for (const e of g.edges) delete e.note; // edges loaded before v2 have no note property at all
+    return g;
+  }
+
+  /** Back to exactly what the seed files load (the app's wipe statement during a reseed). */
+  reset() {
+    this.nodes = new Map();
+    this.edges = [];
+    this.nextId = 1;
+    const d = this.dataset;
+    for (const x of d.drugs) {
+      this.nodes.set(x.name, {
+        _id: this.nextId++, drug_id: x.id, canonical_name: x.name, therapeutic_class: x.class,
       });
     }
-    if (g.nodes.size === 0 || g.edges.length === 0) throw new Error('fake-neo4j: could not parse database/neo4j/02_import.cypher');
-    return g;
+    const nameOf = new Map(d.drugs.map((x) => [x.id, x.name]));
+    for (const p of d.interactions) {
+      this.edges.push({
+        id: this.nextId++, a: nameOf.get(p.drugA)!, b: nameOf.get(p.drugB)!, pair_id: p.pairId,
+        severity_level: p.severity, mechanism_categories: [...p.mechanisms], evidence_sources: p.source, note: p.note,
+      });
+    }
+  }
+
+  /** A fresh reference traversal over the CURRENT edges (so graph edits made through the app are visible to it). */
+  reference(): ReferenceGraph {
+    const idOf = new Map<string, number>();
+    for (const n of this.nodes.values()) if (n.drug_id !== undefined) idOf.set(n.canonical_name, n.drug_id);
+    const interactions: CuratedInteraction[] = [];
+    for (const e of this.edges) {
+      const x = idOf.get(e.a), y = idOf.get(e.b);
+      if (x === undefined || y === undefined) continue;
+      const [lo, hi] = x < y ? [x, y] : [y, x];
+      interactions.push({
+        pairId: e.pair_id ?? 900000 + e.id, drugA: lo, drugB: hi, drugAName: lo === x ? e.a : e.b, drugBName: lo === x ? e.b : e.a,
+        severity: e.severity_level as CuratedInteraction['severity'], mechanisms: e.mechanism_categories, note: e.note ?? '', source: e.evidence_sources,
+      });
+    }
+    return new ReferenceGraph({ ...this.dataset, interactions });
+  }
+
+  counts() {
+    const roles = this.dataset.roles.filter((r) => r.role !== 'PROLONGS_QT').length;
+    return { drugs: this.nodes.size, edges: this.edges.length, targets: this.dataset.targets.filter((t) => t.kind !== 'effect').length, roles };
   }
 
   findEdge(x: string, y: string): Edge | undefined {
@@ -47,33 +105,6 @@ export class GraphStore {
     return this.edges
       .filter((e) => e.a === name || e.b === name)
       .map((e) => ({ edge: e, other: e.a === name ? e.b : e.a }));
-  }
-
-  /** Simple paths with min..max edges between members of `ids`, mirroring the app's Cypher (d1.drug_id < d2.drug_id, LIMIT 50). */
-  candidatePaths(ids: number[], min: number, max: number) {
-    const wanted = new Set(ids);
-    const out: Array<{ nodes: string[]; edges: Edge[] }> = [];
-    for (const start of this.nodes.values()) {
-      if (start.drug_id === undefined || !wanted.has(start.drug_id)) continue;
-      const walk = (nodes: string[], edges: Edge[]) => {
-        if (edges.length >= min) {
-          const end = this.nodes.get(nodes[nodes.length - 1])!;
-          if (end.drug_id !== undefined && wanted.has(end.drug_id) && start.drug_id! < end.drug_id) out.push({ nodes: [...nodes], edges: [...edges] });
-        }
-        if (edges.length === max) return;
-        for (const { edge, other } of this.neighbours(nodes[nodes.length - 1])) {
-          if (!nodes.includes(other)) walk([...nodes, other], [...edges, edge]);
-        }
-      };
-      walk([start.canonical_name], []);
-    }
-    const idOf = (n: string) => this.nodes.get(n)!.drug_id!;
-    out.sort((p, q) =>
-      p.edges.length - q.edges.length ||
-      idOf(p.nodes[0]) - idOf(q.nodes[0]) ||
-      idOf(p.nodes[p.nodes.length - 1]) - idOf(q.nodes[q.nodes.length - 1]) ||
-      p.nodes.join().localeCompare(q.nodes.join()));
-    return out.slice(0, 50);
   }
 
   degree(): Array<{ drug: string; degreeCentrality: number }> {

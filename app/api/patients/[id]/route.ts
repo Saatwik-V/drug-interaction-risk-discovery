@@ -3,6 +3,7 @@ import { getPatientById, getActivePrescriptions, updatePatient, deletePatient } 
 import { requireRole } from '@/lib/auth/session';
 import { parseBody, toErrorResponse, errorResponse } from '@/lib/api/respond';
 import { updatePatientSchema, parseIdParam } from '@/lib/validation/schemas';
+import { blockForDemoAdmin, SHARED_DEMO_REASON } from '@/lib/demo/admin-guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,9 +56,14 @@ export async function DELETE(request: NextRequest, { params }: Ctx) {
   try {
     // Deleting a patient cascades across child tables, so it is ADMIN-only
     // here and in PostgreSQL (role_doctor has no DELETE grant on patients).
-    await requireRole(request, ['ADMIN']);
+    const session = await requireRole(request, ['ADMIN']);
     const patientId = parseIdParam((await params).id);
     if (patientId === null) return errorResponse('Invalid patient ID format.', 400);
+    await blockForDemoAdmin(session, {
+      action: 'delete a patient',
+      explanation: SHARED_DEMO_REASON + 'Deleting a patient cascades to their prescriptions, assessments and findings, which other visitors may be looking at.',
+      wouldRun: [`DELETE FROM patients WHERE patient_id = ${patientId};  -- ON DELETE CASCADE removes prescriptions, assessments and findings`],
+    });
 
     const deleted = await deletePatient(patientId);
     if (!deleted) return errorResponse(`Patient #${patientId} not found or already deleted.`, 404);
