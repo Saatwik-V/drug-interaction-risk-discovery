@@ -228,3 +228,5 @@ button.tile:hover:not(:disabled) { border-color: rgba(222, 183, 128, 0.5); }
 .page-head h1 { font-size: clamp(2rem, 3.6vw, 2.6rem); }
 .page.app-container, .app-container.page { padding-top: 24px; }
 .app-container.pt-page { padding-top: 14px; }
+/* the graph caption must not run under the zoom buttons on a phone */
+@media (max-width: 640px) { .hopg-caption { max-width: calc(100% - 156px); border-radius: 12px; } }

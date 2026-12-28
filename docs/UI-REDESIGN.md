@@ -138,3 +138,52 @@ Read as a sceptical design lead:
 - **A particle background: never planned.** Particles appear only on real chains from the data.
 - **Bento for its own sake: challenged.** Kept only because every tile is a filter or a link; a tile that only shows a
   number is not allowed.
+
+## 8. What was built, measured
+
+### Before and after (1440 px and 390 px)
+
+| Screen | Before | After |
+|---|---|---|
+| Landing | ![](assets/redesign/before-landing-desktop.jpg) | ![](assets/redesign/after-landing-desktop.jpg) |
+| Patients | ![](assets/redesign/before-dashboard-desktop.jpg) | ![](assets/redesign/after-dashboard-desktop.jpg) |
+| Patient | ![](assets/redesign/before-patient-desktop.jpg) | ![](assets/redesign/after-patient-desktop.jpg) |
+| Landing, phone | ![](assets/redesign/before-landing-mobile.jpg) | ![](assets/redesign/after-landing-mobile.jpg) |
+| Patients, phone | ![](assets/redesign/before-dashboard-mobile.jpg) | ![](assets/redesign/after-dashboard-mobile.jpg) |
+| Patient, phone | ![](assets/redesign/before-patient-mobile.jpg) | ![](assets/redesign/after-patient-mobile.jpg) |
+
+### Checks
+
+Measured on a local production build (MacBook Air M4). Not yet measured on the Vercel preview.
+
+- Lighthouse 12, landing page, three runs each. Desktop: performance 100, accessibility 100. Phone profile: performance
+  89 to 92, accessibility 100, largest contentful paint 3.3 to 3.8 s, total blocking time 10 ms or less, layout shift 0.
+  The largest element on a phone is the SQL block, and it is the reason the phone score is below 100.
+- axe (WCAG 2 A and AA rules), 12 screens at both widths, reduced motion: no violations after the fixes.
+- No horizontal scroll at 390 px and no console errors on any route.
+- Keyboard: sign-in works without a mouse; landing, patients and patient screens show a focus ring on every stop checked.
+  This was scripted, not a manual screen-reader pass.
+- All 11 suites pass on fresh PostgreSQL 16 and Neo4j 5 databases (counts in `data/quality/results.json`).
+
+### Changes from the plan
+
+- The plan dimmed the story steps that were not active. It failed contrast (1.7 to 2.6 to 1) and was removed.
+- The "Try this" badge and pulsing dots on the patient screen were removed: the new order of the page does their job.
+- Sign-in marks the account that owns the story patient.
+
+### Schema, seed data, API contracts and auth
+
+Unchanged.
+
+### Rating and weak spots
+
+**7/10.** The landing page and patient screen now make the point without help. What holds it back:
+
+- The database lab got a new header and tabs only. Its panels are still the old, dense, inline-styled ones.
+- On a phone the plain-language explanation of a chain sits below the graph, not beside it.
+- Admin, History, How it works and Under the hood only moved into the new shell; they were not redesigned.
+- The new dense graph in Explore is as hard to read as before.
+- "13 chains" counts paths, not 13 missed interactions: 5 of them join pairs with no record, the rest join pairs whose
+  record is unrated. The landing page says so, but a quick reader can still overread the headline number.
+- The walkthrough video in the README still shows the old interface.
+- Not tested on a real phone, Safari or Firefox; no frame-rate measurement was taken.

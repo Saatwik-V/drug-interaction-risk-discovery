@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-<img src="docs/assets/live-patient.png" width="100%" alt="The live demo: a patient page where a pairwise lookup finds 12 interactions and the graph finds 25, with severity filters and a findings list">
+<img src="docs/assets/redesign/after-patient-desktop.jpg" width="100%" alt="A patient page: a pairwise lookup finds 12 interactions and the graph finds 25, with one chain drawn and explained in plain words">
 </p>
 
 **RxGraph** finds drug interactions that sit two or three drugs away, which pairwise checks miss. PostgreSQL holds the
@@ -20,7 +20,7 @@ Every result is shown as evidence for a clinician to review, never as a proven i
 
 https://github.com/user-attachments/assets/13c87f9c-25af-4561-9fc3-090134cbaf0a
 
-<sub>About 68 seconds, no sound: the problem, the approach, how it fits together, then real screenshots of the deployed demo.</sub>
+<sub>About 68 seconds, no sound: the problem, the approach, how it fits together, then real screenshots of the deployed demo. Recorded before the current interface, so the screens look different.</sub>
 
 ## Live demo
 
@@ -32,18 +32,18 @@ The `/status` page asks the running app and both databases live and shows what i
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/assets/live-dashboard.png" alt="Dashboard: 24 hidden pathways across a doctor's 8 synthetic patients"></td>
-    <td width="33%"><img src="docs/assets/live-explore.png" alt="Explore: the most severe interactions of three searched drugs, ranked and capped"></td>
-    <td width="33%"><img src="docs/assets/live-status.png" alt="System status: Vercel, Neon and Aura healthy, CI passing on main"></td>
+    <td width="33%"><img src="docs/assets/redesign/after-dashboard-desktop.jpg" alt="Patients: where to start, hidden pathways, severity split and the drugs in the most Major findings"></td>
+    <td width="33%"><img src="docs/assets/redesign/after-explore-desktop.jpg" alt="Explore: the most severe interactions around a searched drug, ranked and capped"></td>
+    <td width="33%"><img src="docs/assets/redesign/after-database-lab-desktop.jpg" alt="Database lab: constraint, trigger, procedure, SQL, schema, role and graph demonstrations"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Dashboard</sub></td>
+    <td align="center"><sub>Patients</sub></td>
     <td align="center"><sub>Explore the graph</sub></td>
-    <td align="center"><sub>System status</sub></td>
+    <td align="center"><sub>Database lab</sub></td>
   </tr>
 </table>
 
-<sub>Screenshots are of the deployed demo, taken on the real Neon and Aura databases.</sub>
+<sub>Screenshots are unedited captures of this code running locally on the seeded PostgreSQL and Neo4j demo data.</sub>
 
 ## The problem
 
