@@ -6,46 +6,62 @@
    ============================================================================== */
 
 :root {
-  --font-sans: var(--font-schibsted), 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-manrope), 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-newsreader), Georgia, 'Times New Roman', serif;
   --font-mono: var(--font-jbmono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Named palette */
-  --ward: #101b27;
-  --chart: #162231;
-  --bench: #1d2b3c;
-  --rule: #2d3f54;
-  --bone: #e8edf2;
-  --fog: #9aabbd;
-  --mist: #8497ab;
-  /* Severity: lines and markers use the product's hues; text uses the -ink tints so it stays AA on dark panels */
+  /* Palette: deep cinematic. Teal and steel are the cool light, gold and ember the warm one, plum the shadow.
+     Surfaces are glass: a faint gradient over the page, a hairline border, never a flat grey card. */
+  --bg: #070a12;
+  --teal: #1f6f78;
+  --steel: #6fc3c9;
+  --ember: #c9803f;
+  --gold: #deb780;
+  --plum: #3b2250;
+  --ice: #eef1f6;
+  --muted: #a3adbd;
+  --line: rgba(182, 202, 228, 0.15);
+  --glass-a: rgba(24, 37, 58, 0.62);
+  --glass-b: rgba(8, 13, 24, 0.72);
+
+  /* Names the rest of the stylesheets already use, mapped onto the palette */
+  --ward: var(--bg);
+  --chart: #0d1524;
+  --bench: #131d30;
+  --rule: #25324a;
+  --bone: var(--ice);
+  --fog: var(--muted);
+  --mist: #8e9ab0;
+  /* Severity: lines and markers use the product's hues; text uses the -ink tints so it stays AA on dark glass.
+     Shape and a word always travel with colour (triangle Major, diamond Moderate, square Minor). */
   --major: #ef4444;
   --moderate: #f59e0b;
   --minor: #3b82f6;
-  --major-ink: #ff6b5f;
-  --moderate-ink: #f0b13c;
-  --minor-ink: #62a8ff;
+  --major-ink: #ff7a6e;
+  --moderate-ink: #f2b84a;
+  --minor-ink: #6aaeff;
   --enzyme: #b49cff;
-  --ok: #10b981;
-  /* Brand accents: indigo marks what you can act on, cyan marks the graph database */
-  --indigo: #6366f1;
-  --indigo-tint: #a5b4fc;
-  --cyan: #06b6d4;
+  --ok: #3fbf94;
+  /* Accents: gold marks what you can act on, steel marks the graph database */
+  --indigo: var(--gold);
+  --indigo-tint: var(--gold);
+  --cyan: var(--steel);
 
-  /* Legacy token names (used by pages not yet rewritten) mapped onto the palette */
+/* Legacy token names (used by pages not yet rewritten) mapped onto the palette */
   --bg-main: var(--ward);
   --bg-surface: var(--chart);
   --bg-surface-elevated: var(--bench);
   --bg-card: var(--chart);
   --bg-card-hover: var(--bench);
-  --bg-input: #0d1620;
-  --border-subtle: rgba(154, 171, 189, 0.16);
-  --border-medium: rgba(154, 171, 189, 0.32);
+  --bg-input: rgba(5, 9, 17, 0.7);
+  --border-subtle: rgba(182, 202, 228, 0.12);
+  --border-medium: rgba(182, 202, 228, 0.26);
   --border-focus: var(--bone);
   --text-main: var(--bone);
   --text-secondary: var(--fog);
   --text-muted: var(--mist);
   --text-inverse: var(--ward);
-  --primary: #c9d6e3;
+  --primary: var(--gold);
   --primary-hover: var(--bone);
   --primary-light: rgba(232, 237, 242, 0.1);
   --primary-glow: rgba(232, 237, 242, 0.2);
@@ -68,12 +84,12 @@
   --sev-unknown-border: rgba(180, 156, 255, 0.38);
   --shadow-sm: none;
   --shadow-md: none;
-  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.35);
-  --shadow-xl: 0 18px 48px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 24px 60px -30px rgba(0, 0, 0, 0.8);
+  --shadow-xl: 0 30px 70px -30px rgba(0, 0, 0, 0.9);
   --glass-backdrop: none;
-  --radius-sm: 6px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
   --radius-full: 9999px;
   --transition-fast: 120ms ease;
   --transition-normal: 180ms ease;
@@ -87,12 +103,12 @@ html, body {
   background: var(--ward);
   font-size: 15px;
   line-height: 1.55;
-  font-feature-settings: 'ss01', 'cv11';
 }
 body { font-family: var(--font-sans); }
-h1, h2, h3, h4 { font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
-h1 { font-size: clamp(1.9rem, 4.4vw, 2.75rem); }
-h2 { font-size: 1.5rem; }
+h1, h2, h3, h4 { font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
+h1, h2 { font-family: var(--font-serif); font-weight: 340; font-optical-sizing: auto; letter-spacing: -0.012em; line-height: 1.08; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 4.6vw, 3.1rem); }
+h2 { font-size: 1.6rem; }
 h3 { font-size: 1.1rem; }
 h4 { font-size: 0.95rem; }
 p { color: var(--fog); }
