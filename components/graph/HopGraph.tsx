@@ -3,7 +3,7 @@
 import { GLOSSARY } from '@/lib/ui/glossary';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, Minus, Pause, Play, Plus, Maximize2, SkipBack, SkipForward, Pin, X } from 'lucide-react';
+import { ChevronDown, Minus, Pause, Play, Plus, Maximize2, SkipBack, SkipForward, Pin } from 'lucide-react';
 import GraphCanvas from '@/components/graph/GraphCanvas';
 import SeverityPill, { SeverityGlyph } from '@/components/ui/SeverityPill';
 import VerifyOnDisk from '@/components/ui/VerifyOnDisk';
@@ -12,7 +12,7 @@ import { edgeCaption } from '@/lib/ui/graph/engine';
 import { ALL_SEVERITIES, countModel, evidenceCounts, findingPasses, findingsAtHop, groupFindings, hopBreakdown, severityCounts, visibleView } from '@/lib/ui/graph/model';
 import type { Finding, GraphModel, Selection, VEdge, VNode, ViewMode } from '@/lib/ui/graph/types';
 import type { Severity } from '@/lib/contracts/v2';
-import { useHint, useDismissed } from '@/lib/ui/hints';
+import { useHint } from '@/lib/ui/hints';
 import SegmentedTabs from '@/components/ui/SegmentedTabs';
 import ToggleChip from '@/components/ui/ToggleChip';
 import ControlGroup from '@/components/ui/ControlGroup';
@@ -59,10 +59,10 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
   const [showDocumented, setShowDocumented] = useState(true);
   const [showHypotheses, setShowHypotheses] = useState(true);
   const [showUnrated, setShowUnrated] = useState(true);
-  const howto = useDismissed('howto');
   const [selected, setSelected] = useState<Selection>(null);
-  const [activeFinding, setActiveFinding] = useState<string | null>(null);
-  const [tab, setTab] = useState<'findings' | 'details' | 'query'>('findings');
+  // A screening never opens on an empty explanation: one chain is picked, preferring ends with no record at all.
+  const [activeFinding, setActiveFinding] = useState<string | null>(() => chainToExplain(model, askedEnds())?.id ?? null);
+  const [tab, setTab] = useState<'findings' | 'query'>('findings');
   const [announce, setAnnounce] = useState('');
   const [playStep, setPlayStep] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -115,6 +115,10 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
     if (finding) return { nodes: finding.nodes, edges: finding.edges };
     return null;
   }, [finding]);
+  const flow = useMemo(
+    () => (finding && finding.edges.length >= 2 && mode === 'graph' && !playing && finding.hop <= hop ? { nodeIds: finding.nodes, edgeIds: finding.edges } : null),
+    [finding, mode, playing, hop]
+  );
 
   const [pins, setPins] = useState<Set<string>>(new Set());
   const onSelect = useCallback((s: Selection) => {
@@ -122,7 +126,6 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
     if (engineRef.current) setPins(new Set(engineRef.current.pinnedIds()));
     if (s) {
       setActiveFinding(null);
-      setTab('details');
     }
   }, []);
 
@@ -161,7 +164,6 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
       setMode('graph');
       setActiveFinding(f.id);
       setSelected(null);
-      setTab('details');
       const run = () => {
         engineRef.current?.play(f.nodes, f.edges, 1500);
         setPlaying(true);
@@ -232,20 +234,30 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
   return (
     <section className="hopg" aria-label="Interaction graph" onPointerDownCapture={interact} onKeyDownCapture={interact}>
       <div className="hopg-main">
-        {!howto.dismissed && (
-          <aside className="hopg-howto" data-testid="howto" aria-label="How to read this graph">
-            <div>
-              <strong>How to read this</strong>
-              <ul>
-                <li><span className="lg-node lg-presc" aria-hidden="true" /> Circles with a pill are the patient&rsquo;s medicines.</li>
-                <li><span className="lg-edge lg-major" aria-hidden="true" /> Coloured lines are documented interactions: red Major, amber Moderate, blue Minor.</li>
-                <li><span className="lg-edge lg-hyp" aria-hidden="true" /> Dashed violet lines are enzyme hypotheses: not documented pairs.</li>
-                <li><span className="lg-node lg-bridge" aria-hidden="true" /> Grey rings are bridge drugs in the middle of a chain.</li>
-              </ul>
-            </div>
-            <button type="button" className="icon-btn" aria-label="Dismiss how to read this" onClick={howto.dismiss}><X size={14} /></button>
-          </aside>
-        )}
+        <div className="hopg-verdict">
+          <div className="hopg-counter" data-testid="pairwise-counter" aria-live="polite">
+            <p className="hopg-counter-main">
+              A pairwise lookup finds <strong>{breakdown.lookup}</strong>. The graph finds <strong>{breakdown.total}</strong>.
+            </p>
+            <p className="hopg-counter-sub">
+              {breakdown.hidden > 0
+                ? `The other ${breakdown.hidden} ${breakdown.hidden === 1 ? 'is a chain' : 'are chains'} through ${counts.hypotheses ? 'other drugs or a shared enzyme' : 'other drugs'}: ${breakdown.hidden === 1 ? 'a candidate' : 'candidates'} for review, not proven interactions.`
+                : 'No pathway beyond the direct pairs was found.'}
+            </p>
+          </div>
+          <div className="hint-wrap" data-tour="mode">
+            {modeHint.show && <span className="hint-dot" aria-hidden="true" />}
+            <SegmentedTabs
+              label="What to show"
+              value={mode}
+              onChange={(m) => { interact(); modeHint.used(); if (m === 'pairwise') { stopPlay(); setActiveFinding(null); } setMode(m); }}
+              options={[
+                { value: 'pairwise', label: 'Pairwise lookup', testId: 'mode-pairwise', title: 'What a lookup table finds: only documented pairs between two prescribed drugs.' },
+                { value: 'graph', label: 'Graph', testId: 'mode-graph', title: 'Everything the graph finds, including hidden pathways.' },
+              ]}
+            />
+          </div>
+        </div>
 
         <div className="hopg-bar" role="toolbar" aria-label="Graph controls">
           <ControlGroup label="How far the graph follows links" className="hopg-depth">
@@ -271,26 +283,6 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
               />
             </div>
           </ControlGroup>
-          <div className="hopg-bar-right">
-            <ControlGroup label="View">
-              <div className="hint-wrap" data-tour="mode">
-                {modeHint.show && <span className="hint-dot" aria-hidden="true" />}
-                <SegmentedTabs
-                  label="What to show"
-                  value={mode}
-                  onChange={(m) => { interact(); modeHint.used(); if (m === 'pairwise') { stopPlay(); setActiveFinding(null); } setMode(m); }}
-                  options={[
-                    { value: 'pairwise', label: 'Pairwise lookup', testId: 'mode-pairwise', title: 'What a lookup table finds: only documented pairs between two prescribed drugs.' },
-                    { value: 'graph', label: 'Graph', testId: 'mode-graph', title: 'Everything the graph finds, including hidden pathways.' },
-                  ]}
-                />
-              </div>
-            </ControlGroup>
-          </div>
-        </div>
-
-        <div className="hopg-captionrow">
-          <p className="hopg-caption-line" data-testid="hop-caption" aria-live="polite">{caption}</p>
           <button
             type="button"
             className="btn btn-secondary btn-sm hint-host hopg-play"
@@ -318,6 +310,8 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
             edges={view.edges}
             selected={selected}
             highlight={highlight}
+            maxFit={1.7}
+            flow={flow}
             ariaLabel={`Interaction graph for ${patientName}. Arrow keys move between nodes, Enter opens details, plus and minus zoom, zero fits the view.`}
             description="hopg-desc"
             onSelect={onSelect}
@@ -362,21 +356,43 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
           />
         ) : null}
 
-        <div className="hopg-counter" data-testid="pairwise-counter" aria-live="polite">
-          <p className="hopg-counter-main">
-            A pairwise lookup finds <strong>{breakdown.lookup}</strong>. The graph finds <strong>{breakdown.total}</strong>.
-          </p>
-          <p className="hopg-counter-sub">
-            {breakdown.hidden > 0
-              ? `${breakdown.direct} direct ${breakdown.direct === 1 ? 'pair' : 'pairs'}${maxHop >= 2 ? ` + ${breakdown.throughOne} through 1 other drug` : ''}${maxHop >= 3 ? ` + ${breakdown.throughTwo} through 2 other drugs` : ''} = ${breakdown.total}. ${counts.hypotheses ? `${counts.hypotheses} of the hidden ${counts.hypotheses === 1 ? 'pathway is a hypothesis' : 'pathways are hypotheses'} through a shared enzyme. ` : ''}A table lookup cannot see the other ${breakdown.hidden}.`
-              : 'No pathway beyond the direct pairs was found.'}
-          </p>
-          <p className="hopg-glossary"><strong>Words used here.</strong> {GLOSSARY.map((g, i) => <React.Fragment key={g.term}>{i > 0 ? ' ' : ''}A <em>{g.term}</em> is {g.plain}</React.Fragment>)}</p>
-        </div>
+        <p className="hopg-caption-line" data-testid="hop-caption" aria-live="polite">{caption}</p>
       </div>
 
       <aside className="hopg-panel" aria-label="Findings and details">
-        <div className="hopg-filters" role="group" aria-label="Filters">
+        <section className="explain" aria-label="Explanation" data-testid="explain">
+          <div className="explain-head">
+            <h2>Explain</h2>
+            {(finding || selected) && (
+              <button type="button" className="link-btn" onClick={() => { stopPlay(); setActiveFinding(null); setSelected(null); }}>
+                Clear the highlight
+              </button>
+            )}
+          </div>
+          {finding ? (
+            <FindingDetail finding={finding} model={model} onPlay={() => startPlay(finding)} canPlay={finding.edges.length >= 2} />
+          ) : selectedEdge ? (
+            <EdgeDetail edge={selectedEdge} nodeById={nodeById} />
+          ) : selectedNode ? (
+            <NodeDetail
+              node={selectedNode}
+              model={model}
+              pinned={pins.has(selectedNode.id)}
+              onPin={(p) => { engineRef.current?.pin(selectedNode.id, p); setPins((prev) => { const n = new Set(prev); if (p) n.add(selectedNode.id); else n.delete(selectedNode.id); return n; }); setAnnounce(`${selectedNode.label} ${p ? 'pinned' : 'unpinned'}.`); }}
+              onPickEdge={(id) => setSelected({ type: 'edge', id })}
+            />
+          ) : (
+            <p className="muted">
+              {mode === 'pairwise'
+                ? 'A pairwise lookup stops here: it lists records one pair at a time and has no chain to explain. Switch to Graph.'
+                : 'Pick a finding, a drug or a line to see the records behind it.'}
+            </p>
+          )}
+        </section>
+
+        <details className="fold">
+          <summary>Filter by severity and evidence</summary>
+          <div className="hopg-filters" role="group" aria-label="Filters">
           <ControlGroup label="Show severity">
             {SEVERITY_ORDER.map((sv) => (
               <ToggleChip
@@ -422,38 +438,30 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
             </ToggleChip>
           </ControlGroup>
         </div>
+        </details>
 
+        <details className="fold" data-testid="howto">
+          <summary>How to read the graph</summary>
+          <ul className="howto-list">
+            <li><span className="lg-node lg-presc" aria-hidden="true" /> Circles with a pill are the patient&rsquo;s medicines.</li>
+            <li><span className="lg-edge lg-major" aria-hidden="true" /> Coloured lines are documented interactions: red Major, amber Moderate, blue Minor.</li>
+            <li><span className="lg-edge lg-hyp" aria-hidden="true" /> Dashed violet lines are enzyme hypotheses: not documented pairs.</li>
+            <li><span className="lg-node lg-bridge" aria-hidden="true" /> Grey rings are bridge drugs in the middle of a chain.</li>
+          </ul>
+          <p className="hopg-glossary">{GLOSSARY.map((g, i) => <React.Fragment key={g.term}>{i > 0 ? ' ' : ''}A <em>{g.term}</em> is {g.plain}</React.Fragment>)}</p>
+        </details>
 
         <div className="tabs" role="tablist">
-          {(['findings', 'details', 'query'] as const).map((t) => (
+          {(['findings', 'query'] as const).map((t) => (
             <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls={`panel-${t}`} className={`tab${tab === t ? ' on' : ''}`} onClick={() => setTab(t)}>
-              {t === 'findings' ? `Findings (${visibleFindings.length})` : t === 'details' ? 'Details' : 'Query'}
+              {t === 'findings' ? `Findings (${visibleFindings.length})` : 'Query'}
             </button>
           ))}
         </div>
 
         {tab === 'findings' && (
           <div role="tabpanel" id="panel-findings" aria-labelledby="tab-findings" className="panel-body">
-            <FindingsList findings={visibleFindings} activeId={activeFinding} onPick={(f) => { setActiveFinding(f.id); setSelected(null); setTab('details'); }} />
-          </div>
-        )}
-        {tab === 'details' && (
-          <div role="tabpanel" id="panel-details" aria-labelledby="tab-details" className="panel-body">
-            {finding ? (
-              <FindingDetail finding={finding} model={model} onPlay={() => startPlay(finding)} canPlay={finding.edges.length >= 2} />
-            ) : selectedEdge ? (
-              <EdgeDetail edge={selectedEdge} nodeById={nodeById} />
-            ) : selectedNode ? (
-              <NodeDetail
-                node={selectedNode}
-                model={model}
-                pinned={pins.has(selectedNode.id)}
-                onPin={(p) => { engineRef.current?.pin(selectedNode.id, p); setPins((prev) => { const n = new Set(prev); if (p) n.add(selectedNode.id); else n.delete(selectedNode.id); return n; }); setAnnounce(`${selectedNode.label} ${p ? 'pinned' : 'unpinned'}.`); }}
-                onPickEdge={(id) => setSelected({ type: 'edge', id })}
-              />
-            ) : (
-              <p className="muted">Select a node, a line or a finding to see the mechanism, severity and evidence behind it.</p>
-            )}
+            <FindingsList findings={visibleFindings} activeId={activeFinding} onPick={(f) => { interact(); setActiveFinding(f.id); setSelected(null); if (mode === 'graph' && f.hop > hop) setHopTo(f.hop); }} />
           </div>
         )}
         {tab === 'query' && (
@@ -464,6 +472,46 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
       </aside>
     </section>
   );
+}
+
+/** `?explain=drug,drug` asks for the chain between two drugs (the landing page links here with its own example). */
+function askedEnds(): string[] {
+  return typeof window === 'undefined' ? [] : (new URLSearchParams(window.location.search).get('explain') ?? '').split(',').filter(Boolean);
+}
+
+/** The chain worth explaining first: ends with no record at all, then the shortest, then the most severe. */
+function chainToExplain(model: GraphModel, asked: string[]): Finding | null {
+  const wanted = (f: Finding) => asked.length === 2 && f.kind === 'pathway' && asked.every((n) => f.endpoints.includes(n));
+  const recorded = (f: Finding) => model.findings.some((d) => d.kind === 'direct' && d.nodes.includes(f.nodes[0]) && d.nodes.includes(f.nodes[f.nodes.length - 1]));
+  const chains = model.findings.filter((f) => f.kind === 'pathway');
+  return (
+    [...chains].sort(
+      (a, b) => Number(wanted(b)) - Number(wanted(a)) || Number(recorded(a)) - Number(recorded(b)) || a.hop - b.hop || severityRank(b.severity) - severityRank(a.severity) || a.title.localeCompare(b.title)
+    )[0] ?? null
+  );
+}
+
+/** One or two sentences a non-specialist can read, built only from the records in the chain. */
+function plainChain(finding: Finding, model: GraphModel): string | null {
+  if (finding.kind !== 'pathway') return null;
+  const nodes = new Map(model.nodes.map((n) => [n.id, n]));
+  const edges = new Map(model.edges.map((e) => [e.id, e]));
+  const first = finding.nodes[0];
+  const last = finding.nodes[finding.nodes.length - 1];
+  const own = model.findings.find((d) => d.kind === 'direct' && d.nodes.includes(first) && d.nodes.includes(last));
+  const [a, b] = finding.endpoints;
+  const ends = !own
+    ? `${a} and ${b} have no record together.`
+    : own.severity === 'Unknown'
+      ? `${a} and ${b} have a record with no severity rating.`
+      : `${a} and ${b} have a ${own.severity} record of their own.`;
+  const links = finding.edges.map((id, i) => {
+    const e = edges.get(id);
+    const from = nodes.get(finding.nodes[i])?.label;
+    const to = nodes.get(finding.nodes[i + 1])?.label;
+    return `${from} with ${to} (${e?.severity ?? 'no rating'})`;
+  });
+  return `${ends.charAt(0).toUpperCase()}${ends.slice(1)} The chain between them is made of ${links.length} records: ${links.join(', then ')}.`;
 }
 
 function Legend() {
@@ -532,7 +580,7 @@ function FindingDetail({ finding, model, onPlay, canPlay }: { finding: Finding; 
         {finding.kind === 'direct' ? 'Documented interaction' : finding.kind === 'pathway' ? 'Candidate pathway (hypothesis for review)' : `Hypothesis through ${finding.viaEnzyme ?? 'a shared enzyme'}`}
       </span>
       <h3 className="detail-title">{finding.title.replace(/ to /g, ' \u2192 ')}</h3>
-      <p>{finding.summary}</p>
+      <p className="detail-plain">{plainChain(finding, model) ?? finding.summary}</p>
       <ol className="steps-list">
         {finding.edges.map((id, i) => {
           const e = edges.get(id);
@@ -561,11 +609,14 @@ function FindingDetail({ finding, model, onPlay, canPlay }: { finding: Finding; 
           <Play size={13} /> Play this pathway
         </button>
       )}
+      <details className="disclose-d">
+        <summary>Check it in the database</summary>
       <VerifyOnDisk
         query={finding.kind === 'direct' ? sql : cypher}
         language={finding.kind === 'direct' ? 'sql' : 'cypher'}
         expected={finding.kind === 'direct' ? 'One row with the same severity shown here.' : `A chain of ${finding.hop + 1} items: the same pathway shown here.`}
       />
+      </details>
     </div>
   );
 }

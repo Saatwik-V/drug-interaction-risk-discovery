@@ -29,7 +29,7 @@ export default function SeePatientButton() {
     try {
       await api.login(account.username, info.password);
       const patient = (await api.patients()).find((p) => p.full_name === STORY_PATIENT);
-      router.push(patient ? `/patients/${patient.patient_id}` : '/dashboard');
+      router.push(patient ? `/patients/${patient.patient_id}?explain=hydrochlorothiazide,losartan` : '/dashboard');
       router.refresh();
     } catch (e) {
       setError((e as Error).message || 'Sign-in failed.');
@@ -40,7 +40,7 @@ export default function SeePatientButton() {
   return (
     <>
       <button ref={magnet} type="button" className="btn btn-primary btn-lg magnet" onClick={open} disabled={busy} data-testid="see-patient">
-        {busy ? 'Opening the screening' : account ? 'Open her screening' : 'Sign in to see a patient'}
+        {busy ? 'Opening the screening' : account ? 'Open this screening' : 'Sign in to see a patient'}
       </button>
       {error && <span className="alert alert-error" role="alert">{error}</span>}
     </>

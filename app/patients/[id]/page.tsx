@@ -262,7 +262,7 @@ export default function PatientPage() {
   const sum = assessment?.summary;
 
   return (
-    <div className="app-container page">
+    <div className="app-container page pt-page">
       <p className="crumb"><Link href="/dashboard"><ArrowLeft size={13} /> Patients</Link></p>
 
       <header className="pt-head">

@@ -147,6 +147,10 @@ export class GraphEngine {
 
   private playback: { nodeIds: string[]; edgeIds: string[]; pos: number; playing: boolean; stepMs: number; last: number; lastStep: number } | null = null;
 
+  /** A chain to run particles along, in walking order. Only drawn while the canvas is on screen. */
+  private flow: { nodeIds: string[]; edgeIds: string[] } | null = null;
+  private onScreen = true;
+
   private raf = 0;
   private running = false;
   private destroyed = false;
@@ -436,6 +440,14 @@ export class GraphEngine {
   stopPlayback() {
     this.playback = null;
     this.invalidate();
+  }
+  setFlow(flow: { nodeIds: string[]; edgeIds: string[] } | null) {
+    this.flow = flow;
+    this.invalidate();
+  }
+  setOnScreen(on: boolean) {
+    this.onScreen = on;
+    if (on) this.invalidate();
   }
   get playing() {
     return !!this.playback?.playing;
@@ -872,7 +884,9 @@ export class GraphEngine {
     if (this.destroyed) return;
     const busy = this.update(now);
     this.draw(now);
-    if (busy) this.invalidate();
+    const flowing = !!this.flow && this.onScreen && !this.reduced;
+    if (flowing) this.drawFlow(now);
+    if (busy || flowing) this.invalidate();
   };
 
   /** Advances tweens and the simulation. Returns true while anything is still moving. */
@@ -970,6 +984,36 @@ export class GraphEngine {
   }
 
   /* ------------------------------------------------------------------ drawing */
+
+  /** Small dots travelling the chain from one end to the other, each in the colour of the link it is on. */
+  private drawFlow(now: number) {
+    const flow = this.flow;
+    if (!flow) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const count = flow.edgeIds.length;
+    const dots = count * 2;
+    for (let i = 0; i < dots; i++) {
+      const pos = ((now / 900 + (i * count) / dots) % count + count) % count;
+      const seg = Math.floor(pos);
+      const t = pos - seg;
+      const a = this.nodes.get(flow.nodeIds[seg]);
+      const b = this.nodes.get(flow.nodeIds[seg + 1]);
+      const e = this.edges.get(flow.edgeIds[seg]);
+      if (!a || !b || !e || e.leaving) continue;
+      const x = (a.x + (b.x - a.x) * t) * this.cam.k + this.cam.x;
+      const y = (a.y + (b.y - a.y) * t) * this.cam.k + this.cam.y;
+      ctx.beginPath();
+      ctx.arc(x, y, 3.6, 0, TAU);
+      ctx.fillStyle = e.data.documented ? SEVERITY_COLOR[normalizeSeverity(e.data.severity)] : ENZYME_COLOR;
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = '#eef1f6';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   private measure(text: string, font: string): number {
     const key = `${font}|${text}`;

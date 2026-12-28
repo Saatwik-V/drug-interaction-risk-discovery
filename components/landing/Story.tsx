@@ -94,7 +94,7 @@ export default function Story() {
         </section>
 
         <section {...beat(1)}>
-          <h2>She takes four other medicines too.</h2>
+          <h2>Four other medicines are on the list too.</h2>
           <p>A pair checker lists {C.records} records among the six, one line each. It never reads two lines together.</p>
           {still(1)}
         </section>
@@ -113,7 +113,7 @@ export default function Story() {
         <section {...beat(3)}>
           <h2>Then it keeps walking.</h2>
           <p>
-            Across her regimen: {C.oneBridge} chains through one other drug and {C.twoBridges} through two.
+            Across the regimen: {C.oneBridge} chains through one other drug and {C.twoBridges} through two.
           </p>
           {still(3)}
         </section>
