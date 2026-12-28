@@ -18,9 +18,9 @@ Every result is shown as evidence for a clinician to review, never as a proven i
 
 ## Watch the walkthrough
 
-<a href="docs/assets/walkthrough.mp4"><img src="docs/assets/walkthrough-poster.jpg" width="100%" alt="Play the 68-second walkthrough video"></a>
+https://github.com/user-attachments/assets/13c87f9c-25af-4561-9fc3-090134cbaf0a
 
-<sub>About 68 seconds, no sound: the problem, the approach, how it fits together, then real screenshots of the deployed demo (click the image to play the video).</sub>
+<sub>About 68 seconds, no sound: the problem, the approach, how it fits together, then real screenshots of the deployed demo.</sub>
 
 ## Live demo
 
