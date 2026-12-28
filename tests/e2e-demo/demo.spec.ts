@@ -19,7 +19,7 @@ test.describe('public demo', () => {
     // A server that does not publish one (the v1 demo) must never show it.
     const v2 = await page.request.get('/api/demo/accounts');
     const offersAdmin = v2.ok() && JSON.stringify(await v2.json()).includes('"ADMIN"');
-    await expect(page.getByTestId('enter-admin')).toHaveCount(offersAdmin ? 1 : 0);
+    await expect(page.getByTestId('enter-demo_admin')).toHaveCount(offersAdmin ? 1 : 0);
     await expect(page.locator('body')).not.toContainText(/SEED_ADMIN/i);
 
     await page.getByTestId('demo-fill').click();
