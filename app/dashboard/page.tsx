@@ -8,7 +8,6 @@ import AddPatientModal from '@/components/modals/AddPatientModal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { SeverityGlyph } from '@/components/ui/SeverityPill';
 import Tile from '@/components/ui/Tile';
-import Stat from '@/components/ui/Stat';
 import SegmentedTabs from '@/components/ui/SegmentedTabs';
 import ControlGroup from '@/components/ui/ControlGroup';
 import { useToast } from '@/components/ui/Toast';
@@ -65,10 +64,12 @@ function riskFromAlerts(rows: AlertRow[]): { byPatient: Map<number, PatientRisk>
 }
 
 type SortKey = 'name' | 'meds' | 'risk' | 'hidden';
-type Filter = 'all' | 'major' | 'hidden' | 'unscreened';
+type Filter = 'all' | 'major' | 'hidden' | 'unscreened' | 'top-moderate' | 'top-minor' | 'top-none';
 
 function Dashboard() {
   const { addToast } = useToast();
+  const router = useRouter();
+  const listRef = useRef<HTMLDivElement>(null);
   const [allPatients, setPatients] = useState<Patient[]>([]);
   const [scope, setScope] = useState<'mine' | 'all' | null>(null);
   const [alerts, setAlerts] = useState<AlertRow[] | null>(null);
@@ -173,6 +174,9 @@ function Dashboard() {
         const r = riskOf(p);
         if (filter === 'unscreened') return !r;
         if (filter === 'major') return !!r && r.major > 0;
+        if (filter === 'top-moderate') return r?.maxSeverity === 'Moderate';
+        if (filter === 'top-minor') return r?.maxSeverity === 'Minor';
+        if (filter === 'top-none') return !!r && r.major + r.moderate + r.minor === 0;
         return !!r && r.hidden > 0;
       });
     }
@@ -203,6 +207,30 @@ function Dashboard() {
   }, [patients, riskOf]);
   const hiddenTotal = patients.reduce((s, p) => s + (riskOf(p)?.hidden ?? 0), 0);
   const maxDrug = summary.drugCounts[0]?.[1] ?? 1;
+
+  /** The patient with the most chains: where to start. */
+  const focus = useMemo(() => {
+    let best: Patient | null = null;
+    for (const p of patients) if ((riskOf(p)?.hidden ?? 0) > (best ? riskOf(best)!.hidden : 0)) best = p;
+    return best;
+  }, [patients, riskOf]);
+
+  /** A bento tile narrows the list and takes the reader to it. */
+  const show = (f: Filter, order: SortKey = 'risk') => {
+    setFilter(f);
+    setSort(order);
+    setQ('');
+    listRef.current?.scrollIntoView({ block: 'start' });
+  };
+
+  const exploreDrug = async (name: string) => {
+    try {
+      const hit = (await api.searchDrugs(name, 8)).drugs.find((d) => d.name.toLowerCase() === name.toLowerCase());
+      router.push(hit ? `/explore?drug=${hit.id}` : '/explore');
+    } catch (e) {
+      addToast({ type: 'error', title: 'Could not open the graph', message: errorMessage(e) });
+    }
+  };
 
   const confirmDelete = async () => {
     if (!pendingDelete) return;
@@ -251,21 +279,36 @@ function Dashboard() {
       )}
 
       {!error && (
-        <section className="bento dash-bento" aria-label="Panel overview">
-          <Tile as="div" tone="gold" className="dash-focus" data-testid="dash-focus">
-            <div>
-              <h2 className="h-sm">Hidden pathways</h2>
-              <p className="small muted" style={{ marginTop: 4 }}>Chains of documented pairs that a table lookup cannot see.</p>
-            </div>
-            <Stat
-              size="xl"
-              tone="gold"
-              value={alerts === null ? null : hiddenTotal}
-              label={alerts === null ? 'Counting' : screened === patients.length ? `across ${patients.length} patients` : `across the ${screened} screened of ${patients.length} patients`}
-              hint={alerts === null ? undefined : summary.longest ? `The longest runs through ${summary.longest - 1} other ${summary.longest - 1 === 1 ? 'drug' : 'drugs'} (${summary.longest} hops).` : 'None found in the saved screenings.'}
-            />
+        <section className="dash-grid" aria-label="Panel overview">
+          <Tile as="div" tone="gold" className="dg-focus" data-testid="dash-focus">
+            <h2 className="h-sm">Start here</h2>
+            {alerts === null || (!focus && waiting.size > 0) ? (
+              <div className="skeleton" style={{ height: 90, marginTop: 12 }} />
+            ) : focus ? (
+              <>
+                <p className="dg-name">{focus.full_name}</p>
+                <p className="muted">{focus.primary_condition}</p>
+                <p className="dg-count">
+                  <strong className="tabular">{riskOf(focus)!.hidden}</strong> chains through other drugs, more than anyone else in this list
+                </p>
+                <Link href={`/patients/${focus.patient_id}`} className="btn btn-primary no-underline">Open findings</Link>
+              </>
+            ) : (
+              <p className="muted" style={{ marginTop: 8 }}>No saved screening has a chain yet. Open any patient to screen them.</p>
+            )}
           </Tile>
-          <Tile className="dash-dist">
+
+          <button type="button" className="tile dg-hidden" onClick={() => show('hidden', 'hidden')} disabled={alerts === null}>
+            <span className="h-sm">Hidden pathways</span>
+            <strong className="tabular">{alerts === null ? '\u2026' : hiddenTotal}</strong>
+            <span className="muted small">
+              {alerts === null ? 'Counting' : screened === patients.length ? `across ${patients.length} patients` : `across the ${screened} screened of ${patients.length} patients`}
+              {summary.longest > 1 ? `, the longest through ${summary.longest - 1} other ${summary.longest - 1 === 1 ? 'drug' : 'drugs'}` : ''}
+            </span>
+            <span className="dg-go">List these patients</span>
+          </button>
+
+          <Tile className="dg-dist">
             <h2 className="h-sm">Highest severity per patient</h2>
             {alerts === null ? <div className="skeleton" style={{ height: 26, marginTop: 14 }} /> : (
               <>
@@ -274,32 +317,41 @@ function Dashboard() {
                     <span key={k} className={`dist-seg dist-${k.toLowerCase()}`} style={{ flexGrow: dist[k] }} title={`${k}: ${dist[k]}`} />
                   ))}
                 </div>
-                <ul className="dist-key">
-                  <li><SeverityGlyph severity="Major" size={9} /> Major {dist.Major}</li>
-                  <li><SeverityGlyph severity="Moderate" size={9} /> Moderate {dist.Moderate}</li>
-                  <li><SeverityGlyph severity="Minor" size={9} /> Minor {dist.Minor}</li>
-                  <li>None found {dist.None}</li>
-                  <li>Not screened {dist.Unscreened}</li>
+                <ul className="dg-keys">
+                  {([['Major', 'major', dist.Major], ['Moderate', 'top-moderate', dist.Moderate], ['Minor', 'top-minor', dist.Minor], ['None found', 'top-none', dist.None], ['Not screened', 'unscreened', dist.Unscreened]] as const).map(([label, f, n]) => (
+                    <li key={label}>
+                      <button type="button" className="dg-key" disabled={n === 0} aria-pressed={filter === f} onClick={() => show(f)}>
+                        {(label === 'Major' || label === 'Moderate' || label === 'Minor') && <SeverityGlyph severity={label} size={9} />}
+                        {label} <span className="tabular">{n}</span>
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               </>
             )}
           </Tile>
-          <Tile className="dash-drugs">
+
+          <Tile className="dg-drugs">
             <h2 className="h-sm">Drugs in the most Major findings</h2>
             {alerts === null ? <div className="skeleton" style={{ height: 80, marginTop: 12 }} /> : summary.drugCounts.length === 0 ? (
               <p className="small muted" style={{ marginTop: 8 }}>No Major findings in the saved screenings.</p>
             ) : (
               <ul className="bars">
                 {summary.drugCounts.slice(0, 5).map(([d, n]) => (
-                  <li key={d}><span className="bars-label">{d}</span><span className="bars-track"><span className="bars-fill" style={{ width: `${(n / maxDrug) * 100}%` }} /></span><span className="tabular bars-n">{n}</span></li>
+                  <li key={d}>
+                    <button type="button" className="dg-drug" onClick={() => exploreDrug(d)} aria-label={`Explore ${d} in the graph, ${n} Major findings`}>
+                      <span className="bars-label">{d}</span><span className="bars-track"><span className="bars-fill" style={{ width: `${(n / maxDrug) * 100}%` }} /></span><span className="tabular bars-n">{n}</span>
+                    </button>
+                  </li>
                 ))}
               </ul>
             )}
           </Tile>
-          <p className="dash-src small muted">Figures come from the latest saved screening of each patient (the assessment history), not from a new run.</p>
+          <p className="dash-src small muted">From the latest saved screening of each patient, not from a new run.</p>
         </section>
       )}
 
+      <div ref={listRef} style={{ scrollMarginTop: 70 }} />
       <Tile className="dash-tools" aria-label="Find patients">
         {hasPanels && (
           <ControlGroup label="Panel">
@@ -330,6 +382,7 @@ function Dashboard() {
               { value: 'major', label: 'Has Major' },
               { value: 'hidden', label: 'Has hidden pathway' },
               { value: 'unscreened', label: 'Not screened' },
+              ...(filter.startsWith('top-') ? [{ value: filter, label: `Highest: ${filter === 'top-none' ? 'none' : filter.slice(4)}` }] : []),
             ]}
           />
         </ControlGroup>
