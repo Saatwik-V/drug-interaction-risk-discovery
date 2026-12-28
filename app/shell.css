@@ -358,3 +358,75 @@ canvas:focus-visible { outline-offset: -3px; }
 .linklike:hover { color: var(--ice); }
 .legend-chip i { box-shadow: 0 0 8px currentColor; }
 @media (max-width: 480px) { .xp-stage-tile .explore-stage { height: 440px; } .hopg-stage .xp-tools { top: auto; bottom: 12px; } .xp-stage-tile .hopg-caption { max-width: calc(100% - 24px); top: 10px; } }
+
+/* ---------------- landing: one hero moment, then calm bento ---------------- */
+.hero { padding-top: clamp(40px, 7vw, 92px); padding-bottom: 48px; gap: clamp(28px, 4vw, 60px); }
+.hero h1 { font-size: clamp(2.5rem, 5.6vw, 4.5rem); line-height: 1.02; letter-spacing: -0.025em; }
+.hero h1 em { font-style: italic; color: var(--gold); font-weight: 340; }
+.hero-lede { font-size: 1.16rem; color: var(--muted); }
+.hero-graph { border-radius: 24px; border-color: var(--line); background: linear-gradient(160deg, var(--glass-a), var(--glass-b)); box-shadow: 0 50px 120px -50px rgba(31, 111, 120, 0.55), 0 30px 70px -40px rgba(0, 0, 0, 0.9); }
+.hero-graph-stage { background:
+  radial-gradient(90% 80% at 50% 0%, rgba(31, 111, 120, 0.22), transparent 62%),
+  radial-gradient(70% 60% at 100% 100%, rgba(59, 34, 80, 0.34), transparent 62%),
+  linear-gradient(180deg, #0b1322, #070b14); border-bottom-color: var(--line); }
+.hero-graph-count strong { font-family: var(--font-serif); font-weight: 400; font-size: 1.6rem; color: var(--gold); }
+.paths-grid { align-items: start; }
+.path { background: linear-gradient(160deg, var(--glass-a), var(--glass-b)); border: 1px solid var(--line); border-radius: 20px !important; box-shadow: 0 30px 70px -44px rgba(0, 0, 0, 0.9); }
+.path-tour { background: radial-gradient(120% 90% at 100% 0%, rgba(222, 183, 128, 0.14), transparent 60%), linear-gradient(160deg, var(--glass-a), var(--glass-b)); }
+.path h3 { font-family: var(--font-serif); font-weight: 400; font-size: 1.5rem; letter-spacing: -0.01em; }
+.paths h2, .flow h2, .engines h2, .why h2 { font-size: clamp(1.7rem, 3vw, 2.3rem); }
+.numbers { margin-top: 36px; }
+.numbers-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.numbers-grid li { padding: 16px 18px; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(160deg, var(--glass-a), var(--glass-b)); }
+.numbers-grid strong { font-family: var(--font-serif); font-weight: 340; font-size: clamp(2rem, 3.4vw, 2.8rem); letter-spacing: -0.02em; color: var(--ice); }
+.numbers-grid span { margin-top: 2px; }
+.flow-list li { border-top-color: var(--line); }
+.flow-list li::before { background: var(--gold); box-shadow: 0 0 0 4px rgba(222, 183, 128, 0.16); }
+.flow-list li:nth-child(3)::before { background: var(--steel); box-shadow: 0 0 0 4px rgba(111, 195, 201, 0.18); }
+.flow-list li:nth-child(3) { border-top-color: var(--steel); }
+.flow-list h3 { font-family: var(--font-serif); font-weight: 400; font-size: 1.25rem; }
+.closing-panel { background: radial-gradient(100% 140% at 0% 100%, rgba(59, 34, 80, 0.42), transparent 62%), linear-gradient(160deg, var(--glass-a), var(--glass-b)); padding: clamp(22px, 3vw, 36px); }
+.closing-panel h2 { font-size: clamp(1.6rem, 3vw, 2.2rem); }
+
+/* Entrance: the hero staggers in once; later sections reveal as they scroll into view. No motion if the user asks for none. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-copy > *, .hero-graph { animation: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .hero-copy > :nth-child(2) { animation-delay: 0.08s; }
+  .hero-copy > :nth-child(3) { animation-delay: 0.16s; }
+  .hero-copy > :nth-child(4) { animation-delay: 0.24s; }
+  .hero-graph { animation-delay: 0.18s; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .landing > section:not(.hero), .learn-block, .arch-block {
+      animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 38%;
+    }
+  }
+}
+@keyframes reveal { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+
+/* ---------------- learn ---------------- */
+.gloss { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 14px 0 0; }
+.gloss-item { padding: 18px 20px; }
+.gloss dt { font-family: var(--font-serif); font-weight: 340; font-size: 1.6rem; color: var(--gold); letter-spacing: -0.01em; }
+.gloss dd { margin: 6px 0 0; color: var(--muted); font-size: 0.94rem; line-height: 1.55; }
+.demo-tile { border-radius: 18px; border-color: var(--line); background: linear-gradient(160deg, var(--glass-a), var(--glass-b)); transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), border-color 0.25s; }
+.demo-tile strong { font-family: var(--font-serif); font-weight: 400; font-size: 1.2rem; }
+.demo-run { color: var(--gold); }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) { .demo-tile:hover { transform: translateY(-3px); border-color: rgba(222, 183, 128, 0.4); } }
+
+/* ---------------- the rest: login, chooser, system, status, admin share the same surfaces ---------------- */
+.panel h2, .login-card h2, .panel .h-md { font-family: var(--font-serif); font-weight: 340; letter-spacing: -0.01em; }
+.chooser-card { border-radius: 18px; border-color: var(--line); background: linear-gradient(160deg, var(--glass-a), var(--glass-b)); transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), border-color 0.25s; }
+.chooser-card:hover:not(:disabled) { border-color: rgba(222, 183, 128, 0.45); background: linear-gradient(160deg, var(--glass-a), var(--glass-b)); }
+.chooser-card strong { font-family: var(--font-serif); font-weight: 400; font-size: 1.2rem; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) { .chooser-card:hover:not(:disabled) { transform: translateY(-3px); } }
+.login-card { border-radius: 22px; }
+.tag, .pill { border-radius: 999px; }
+.table th { color: var(--mist); font-weight: 650; }
+.alert { border-radius: 14px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+.arch-box { background: linear-gradient(160deg, var(--glass-a), var(--glass-b)); border-color: var(--line); border-radius: 16px; transition: border-color 0.25s, transform 0.25s; }
+.arch-box:hover { border-color: rgba(222, 183, 128, 0.45); }
+.kpi-value { font-family: var(--font-serif); font-weight: 340; font-size: 1.9rem; letter-spacing: -0.02em; }

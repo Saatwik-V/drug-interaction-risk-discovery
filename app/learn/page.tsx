@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import TwoEngines from '@/components/landing/TwoEngines';
+import { GLOSSARY } from '@/lib/ui/glossary';
 import NormalizeDemo from '@/components/landing/NormalizeDemo';
 
 export const metadata = { title: 'How it works: RxGraph' };
@@ -25,6 +26,18 @@ export default function LearnPage() {
           </div>
         </div>
       </div>
+
+      <section className="app-container learn-block" aria-labelledby="words-h">
+        <h2 id="words-h">Three words, in plain language</h2>
+        <dl className="gloss">
+          {GLOSSARY.map((g) => (
+            <div key={g.term} className="tile gloss-item">
+              <dt>{g.term}</dt>
+              <dd>{g.plain}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       <TwoEngines />
 

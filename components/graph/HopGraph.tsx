@@ -1,5 +1,6 @@
 'use client';
 
+import { GLOSSARY } from '@/lib/ui/glossary';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, Minus, Pause, Play, Plus, Maximize2, SkipBack, SkipForward, Pin, X } from 'lucide-react';
@@ -370,7 +371,7 @@ export default function HopGraph({ model, patientName, drugIds, maxHopSearched, 
               ? `${breakdown.direct} direct ${breakdown.direct === 1 ? 'pair' : 'pairs'}${maxHop >= 2 ? ` + ${breakdown.throughOne} through 1 other drug` : ''}${maxHop >= 3 ? ` + ${breakdown.throughTwo} through 2 other drugs` : ''} = ${breakdown.total}. ${counts.hypotheses ? `${counts.hypotheses} of the hidden ${counts.hypotheses === 1 ? 'pathway is a hypothesis' : 'pathways are hypotheses'} through a shared enzyme. ` : ''}A table lookup cannot see the other ${breakdown.hidden}.`
               : 'No pathway beyond the direct pairs was found.'}
           </p>
-          <p className="hopg-glossary"><strong>Words used here.</strong> A <em>hop</em> is one drug-to-drug link. A <em>hidden pathway</em> is a chain of links through other drugs. A <em>bridge drug</em> is a drug in the middle of such a chain.</p>
+          <p className="hopg-glossary"><strong>Words used here.</strong> {GLOSSARY.map((g, i) => <React.Fragment key={g.term}>{i > 0 ? ' ' : ''}A <em>{g.term}</em> is {g.plain}</React.Fragment>)}</p>
         </div>
       </div>
 

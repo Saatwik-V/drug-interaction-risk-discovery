@@ -26,7 +26,7 @@ export default async function HomePage() {
     <div className="landing">
       <section className="hero app-container">
         <div className="hero-copy">
-          <h1>The interaction a pairwise lookup cannot see.</h1>
+          <h1>The interaction a pairwise lookup <em>cannot see.</em></h1>
           <p className="hero-lede">Warfarin and simvastatin never meet in a table. Amiodarone connects them.</p>
           <div className="hero-cta">
             <StartTourButton />
