@@ -139,7 +139,7 @@ Measured on Next.js 16.5.3 with PostgreSQL 16.16 and Node 22.23.5. **Neo4j was t
 
 | Command | Covers |
 |---|---|
-| `npm run test:unit` | 223 passed when last run (graph budgets, severity ranking, validation, UI models) |
+| `npm run test:unit` | 228 passed when last run, on Node 24 (graph budgets, severity ranking, validation, UI models) |
 | `npm run test:python` | the data pipeline invariants |
 | `npm run test:integration`, `test:auth`, `test:hardening`, `test:hosted` | API, login and roles, PostgreSQL privileges (a doctor cannot UPDATE or DELETE findings), outages and headers |
 | `npm run test:e2e`, `npm run test:demo` | browser tests at 1440 px and 390 px, and the public demo's caps, banner and throttling |
