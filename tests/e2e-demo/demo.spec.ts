@@ -36,7 +36,7 @@ test.describe('public demo', () => {
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.waitForURL('**/dashboard');
 
-    await page.getByRole('button', { name: /Add Synthetic Patient/ }).click();
+    await page.getByRole('button', { name: /Add synthetic patient/i }).click();
     await page.getByPlaceholder('e.g. Eleanor Vance').fill('Cap Test Patient');
     await page.locator('input[type="date"]').fill('1980-01-01');
     await page.getByRole('button', { name: 'Create Patient' }).click();
