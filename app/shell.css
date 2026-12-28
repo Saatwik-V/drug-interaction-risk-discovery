@@ -430,3 +430,24 @@ canvas:focus-visible { outline-offset: -3px; }
 .arch-box { background: linear-gradient(160deg, var(--glass-a), var(--glass-b)); border-color: var(--line); border-radius: 16px; transition: border-color 0.25s, transform 0.25s; }
 .arch-box:hover { border-color: rgba(222, 183, 128, 0.45); }
 .kpi-value { font-family: var(--font-serif); font-weight: 340; font-size: 1.9rem; letter-spacing: -0.02em; }
+
+/* ---------------- screening history (the alerts page) ---------------- */
+.hist-search { width: min(320px, 100%); }
+.hist-rows { display: flex; flex-direction: column; gap: 8px; max-height: 720px; overflow-y: auto; padding-right: 2px; }
+.hist-row { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(11, 18, 31, 0.5); color: var(--ice); cursor: pointer; font: inherit; transition: border-color 0.2s, background-color 0.2s; }
+.hist-row:hover { border-color: rgba(111, 195, 201, 0.5); }
+.hist-row.is-on { border-color: var(--gold); background: rgba(222, 183, 128, 0.08); }
+.hist-row-name { font-weight: 650; }
+.hist-row-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.hist-chip { font-size: 0.75rem; padding: 2px 9px; border-radius: 999px; background: rgba(111, 195, 201, 0.12); color: var(--steel); }
+.hist-chip-quiet { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.hist-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.hist-detail-head h2 { font-family: var(--font-serif); font-weight: 340; font-size: 1.7rem; letter-spacing: -0.01em; }
+.hist-note { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-bottom: 16px; color: var(--muted); }
+.hist-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-bottom: 22px; }
+.hist-group { margin-top: 22px; }
+.hist-group > .small { margin: 2px 0 10px; }
+.hist-list { list-style: none; display: flex; flex-direction: column; gap: 8px; padding: 0; margin: 0; }
+.hist-finding { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: rgba(11, 18, 31, 0.5); }
+.hist-finding-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 4px; }
+.hist-path { font-weight: 600; overflow-wrap: anywhere; }

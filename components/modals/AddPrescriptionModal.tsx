@@ -111,7 +111,7 @@ export default function AddPrescriptionModal({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#f8fafc' }}>
-            + Order Medication Regimen (PostgreSQL DML)
+            Add a medicine
           </h3>
           <button onClick={onClose} className="btn btn-secondary btn-sm" style={{ padding: '4px 10px' }}>
             ✕
@@ -138,7 +138,7 @@ export default function AddPrescriptionModal({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: 6 }}>
-                Select Medication (Master Drug Catalog) *
+                Medicine *
               </label>
               <select
                 className="input-field"
@@ -185,7 +185,7 @@ export default function AddPrescriptionModal({
 
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: 6 }}>
-                Start Date *
+                Start date *
               </label>
               <input
                 type="date"
@@ -201,7 +201,7 @@ export default function AddPrescriptionModal({
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={loading}>
-                {loading ? 'Recording in PostgreSQL...' : 'Record Prescription'}
+                {loading ? 'Adding the medicine...' : 'Add medicine'}
               </button>
             </div>
           </div>

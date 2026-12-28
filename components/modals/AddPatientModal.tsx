@@ -78,7 +78,7 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#f8fafc' }}>
-            + Register Synthetic Patient (PostgreSQL DML)
+            Add a synthetic patient
           </h3>
           <button onClick={onClose} className="btn btn-secondary btn-sm" style={{ padding: '4px 10px' }}>
             ✕
@@ -105,7 +105,7 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: 6 }}>
-                Full Name *
+                Name *
               </label>
               <input
                 type="text"
@@ -120,7 +120,7 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: 6 }}>
-                  MRN (Unique Synthetic ID) *
+                  Record number (MRN) *
                 </label>
                 <input
                   type="text"
@@ -149,7 +149,7 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: 6 }}>
-                  Date of Birth *
+                  Date of birth *
                 </label>
                 <input
                   type="date"
@@ -161,7 +161,7 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: 6 }}>
-                  Primary Condition
+                  Main condition (optional)
                 </label>
                 <input
                   type="text"
@@ -178,7 +178,7 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={loading}>
-                {loading ? 'Committing to PostgreSQL...' : 'Create Patient'}
+                {loading ? 'Adding the patient...' : 'Add patient'}
               </button>
             </div>
           </div>

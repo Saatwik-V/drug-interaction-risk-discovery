@@ -3,6 +3,9 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { errorMessage } from '@/lib/ui/error-message';
+import Tile from '@/components/ui/Tile';
+import Stat from '@/components/ui/Stat';
+import SeverityPill from '@/components/ui/SeverityPill';
 
 interface Finding {
   finding_id: number;
@@ -31,6 +34,43 @@ interface AlertAssessment {
   findings: Finding[];
 }
 
+/** One row in the list: the newest screening of a patient, plus how many earlier ones gave exactly the same result. */
+interface ScreeningRow {
+  latest: AlertAssessment;
+  repeats: number;
+}
+
+const SEVERITY_RANK: Record<string, number> = { major: 0, moderate: 1, minor: 2 };
+const rank = (s: string) => SEVERITY_RANK[(s ?? '').toLowerCase()] ?? 3;
+const sevLabel = (s: string) => (['major', 'moderate', 'minor'].includes((s ?? '').toLowerCase()) ? s : 'Unrated');
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Opening a patient screens them again and saves the result, so the same patient can appear many times with an identical result.
+ * Consecutive screenings of one patient that found the same thing are shown as one row with a count, newest first.
+ */
+function collapseRepeats(items: AlertAssessment[]): ScreeningRow[] {
+  const rows: ScreeningRow[] = [];
+  const lastByPatient = new Map<number, ScreeningRow>();
+  for (const a of items) {
+    const prev = lastByPatient.get(a.patient_id);
+    const same =
+      prev &&
+      prev.latest.direct_interaction_count === a.direct_interaction_count &&
+      prev.latest.multi_hop_candidate_count === a.multi_hop_candidate_count &&
+      prev.latest.total_active_medications === a.total_active_medications &&
+      prev.latest.findings.length === a.findings.length;
+    if (prev && same) {
+      prev.repeats += 1;
+    } else {
+      const row = { latest: a, repeats: 0 };
+      rows.push(row);
+      lastByPatient.set(a.patient_id, row);
+    }
+  }
+  return rows;
+}
+
 export default function AlertsPage() {
   const [alerts, setAlerts] = useState<AlertAssessment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,19 +86,18 @@ export default function AlertsPage() {
       try {
         const res = await fetch('/api/alerts');
         if (!res.ok) {
-          throw new Error('Failed to retrieve assessment alerts from database.');
+          throw new Error('The screening history could not be loaded.');
         }
         const data = await res.json();
         if (data.success && isMounted) {
-          setAlerts(data.data || []);
-          if (data.data?.length > 0) {
-            setSelectedAssessmentId(data.data[0].assessment_id);
-          }
-        } else {
-          throw new Error(data.error || 'Failed to load historical assessments.');
+          const list: AlertAssessment[] = data.data || [];
+          setAlerts(list);
+          if (list.length > 0) setSelectedAssessmentId(list[0].assessment_id);
+        } else if (!data.success) {
+          throw new Error(data.error || 'The screening history could not be loaded.');
         }
       } catch (err) {
-        if (isMounted) setError(errorMessage(err) || 'Error communicating with database services.');
+        if (isMounted) setError(errorMessage(err) || 'The screening history could not be loaded.');
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -71,303 +110,168 @@ export default function AlertsPage() {
     };
   }, []);
 
-  const filteredAlerts = useMemo(() => {
+  const rows = useMemo(() => {
     const q = searchFilter.toLowerCase().trim();
-    if (!q) return alerts;
-    return alerts.filter(
-      (a) =>
-        a.patient_name.toLowerCase().includes(q) ||
-        a.mrn.toLowerCase().includes(q) ||
-        a.performed_by.toLowerCase().includes(q) ||
-        a.assessment_id.toString().includes(q)
-    );
+    const kept = !q
+      ? alerts
+      : alerts.filter(
+          (a) =>
+            a.patient_name.toLowerCase().includes(q) ||
+            a.mrn.toLowerCase().includes(q) ||
+            a.performed_by.toLowerCase().includes(q) ||
+            a.assessment_id.toString().includes(q),
+        );
+    return collapseRepeats(kept);
   }, [alerts, searchFilter]);
 
-  const selectedAssessment = useMemo(() => {
-    return alerts.find((a) => a.assessment_id === selectedAssessmentId) || null;
-  }, [alerts, selectedAssessmentId]);
+  const selected = useMemo(() => alerts.find((a) => a.assessment_id === selectedAssessmentId) || null, [alerts, selectedAssessmentId]);
+  const selectedRow = useMemo(() => rows.find((r) => r.latest.assessment_id === selectedAssessmentId) ?? null, [rows, selectedAssessmentId]);
 
-  const getSeverityBadgeClass = (severity: string) => {
-    const s = severity?.toLowerCase();
-    if (s === 'major') return 'badge-major';
-    if (s === 'moderate') return 'badge-moderate';
-    if (s === 'minor') return 'badge-minor';
-    return 'badge-unknown';
-  };
+  const { direct, viaOne, viaTwo } = useMemo(() => {
+    const bySeverity = (a: Finding, b: Finding) => rank(a.severity_level) - rank(b.severity_level);
+    const f = selected?.findings ?? [];
+    return {
+      direct: f.filter((x) => x.finding_type === 'DOCUMENTED_DIRECT').sort(bySeverity),
+      viaOne: f.filter((x) => x.finding_type !== 'DOCUMENTED_DIRECT' && x.hop_count <= 2).sort(bySeverity),
+      viaTwo: f.filter((x) => x.finding_type !== 'DOCUMENTED_DIRECT' && x.hop_count >= 3).sort(bySeverity),
+    };
+  }, [selected]);
+
+  const renderFinding = (f: Finding) => (
+    <li key={f.finding_id} className="hist-finding">
+      <div className="hist-finding-top">
+        <span className="hist-path">{f.traversal_path ?? 'Direct pair'}</span>
+        <SeverityPill severity={sevLabel(f.severity_level)} size="sm" />
+      </div>
+      <div className="small muted">
+        {f.mechanism_category ? `${f.mechanism_category}. ` : ''}
+        Source: {f.evidence_sources}
+      </div>
+    </li>
+  );
+
+  const group = (title: string, note: string, list: Finding[]) =>
+    list.length === 0 ? null : (
+      <section className="hist-group" key={title}>
+        <h3 className="h-sm">
+          {title} <span className="muted">{list.length}</span>
+        </h3>
+        <p className="small muted">{note}</p>
+        <ul className="hist-list">{list.map(renderFinding)}</ul>
+      </section>
+    );
 
   return (
     <div className="app-container page">
-      {/* Header */}
-      <div className="hero-banner" style={{ marginBottom: 28 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <span className="badge badge-doctor">Clinical decision support</span>
-              <span className="badge" style={{ background: 'rgba(124, 108, 245, 0.15)', color: '#a79af7' }}>
-                Transactional audit log
-              </span>
-            </div>
-            <h1 className="hero-title">Polypharmacy Risk Alerts &amp; Assessment History</h1>
-            <p style={{ marginTop: 4, maxWidth: 650 }}>
-              Chronological log of cross-database screening assessments. Records ACID transaction history
-              from <code>risk_assessments</code> and trigger-audited <code>assessment_findings</code>.
-            </p>
-          </div>
-
-          <div style={{ width: 300 }}>
-            <input
-              type="text"
-              className="form-input"
-              placeholder="Filter by patient, MRN, clinician..."
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-            />
-          </div>
+      <div className="page-head">
+        <div>
+          <h1>Screening history</h1>
+          <p>Each time a patient is screened, the result is saved here: what was found, by whom and when. Repeat screenings with the same result are grouped.</p>
+        </div>
+        <div className="hist-search">
+          <input
+            type="text"
+            className="form-input"
+            aria-label="Filter screenings"
+            placeholder="Filter by patient, record number or doctor"
+            value={searchFilter}
+            onChange={(e) => setSearchFilter(e.target.value)}
+          />
         </div>
       </div>
 
       {error && (
         <div className="alert alert-error" role="alert">
-          {error}
+          <strong>The screening history could not be loaded.</strong> {error}
         </div>
       )}
 
       {loading ? (
-        <div className="card empty-state">
+        <Tile className="empty-state">
           <div className="spinner" style={{ margin: '0 auto 16px', width: 32, height: 32 }} />
-          <h3>Retrieving historical clinical assessments...</h3>
-          <p>Querying PostgreSQL risk assessment audit log.</p>
-        </div>
-      ) : filteredAlerts.length === 0 ? (
-        <div className="card empty-state">
-          <div className="empty-state-icon">🛡️</div>
-          <h3>No Assessment Alerts Found</h3>
+          <h3>Loading the screening history</h3>
+        </Tile>
+      ) : rows.length === 0 ? (
+        <Tile className="empty-state">
+          <h3>{searchFilter ? 'No screenings match that filter' : 'Nothing has been screened yet'}</h3>
           <p style={{ marginTop: 4 }}>
-            {searchFilter
-              ? `No assessments matched filter "${searchFilter}".`
-              : 'No polypharmacy assessments have been recorded yet. Visit the Patient Dashboard to run an initial screening.'}
+            {searchFilter ? `Nothing matched "${searchFilter}". Try a patient name or a record number.` : 'Open a patient to screen them. The result is saved here.'}
           </p>
           <div style={{ marginTop: 20 }}>
             <Link href="/dashboard" className="btn btn-primary">
-              Go to Patient Dashboard
+              Go to patients
             </Link>
           </div>
-        </div>
+        </Tile>
       ) : (
         <div className="split split-alerts">
-          {/* Assessment List Column */}
-          <div className="card" style={{ padding: 18 }}>
-            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 14 }}>
-              Logged Evaluations ({filteredAlerts.length})
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 720, overflowY: 'auto' }}>
-              {filteredAlerts.map((item) => {
-                const isSelected = item.assessment_id === selectedAssessmentId;
-                const hasDirect = item.direct_interaction_count > 0;
-
+          <Tile as="section" aria-label="Screenings">
+            <h2 className="h-sm" style={{ marginBottom: 12 }}>
+              {plural(rows.length, 'screening', 'screenings')}
+            </h2>
+            <div className="hist-rows">
+              {rows.map(({ latest, repeats }) => {
+                const isSelected = latest.assessment_id === selectedAssessmentId;
                 return (
-                  <div
-                    key={item.assessment_id}
-                    onClick={() => setSelectedAssessmentId(item.assessment_id)}
-                    style={{
-                      padding: 14,
-                      borderRadius: 'var(--radius-md)',
-                      cursor: 'pointer',
-                      border: isSelected
-                        ? '1px solid #6366f1'
-                        : '1px solid var(--border-subtle)',
-                      background: isSelected
-                        ? 'rgba(99, 102, 241, 0.12)'
-                        : 'rgba(15, 23, 42, 0.5)',
-                      transition: 'all var(--transition-fast)',
-                    }}
+                  <button
+                    type="button"
+                    key={latest.assessment_id}
+                    className={`hist-row${isSelected ? ' is-on' : ''}`}
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedAssessmentId(latest.assessment_id)}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <span style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.95rem' }}>
-                        {item.patient_name}
-                      </span>
-                      <span className="badge" style={{ background: 'rgba(255, 255, 255, 0.06)', color: 'var(--text-muted)', fontSize: '0.72rem' }}>
-                        #{item.assessment_id}
-                      </span>
-                    </div>
-
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: 8 }}>
-                      MRN: <span style={{ fontFamily: 'var(--font-mono)' }}>{item.mrn}</span> • Evaluated by{' '}
-                      <strong>{item.performed_by}</strong>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <span
-                        className="badge"
-                        style={{
-                          background: hasDirect ? 'var(--sev-major-bg)' : 'rgba(148, 163, 184, 0.1)',
-                          color: hasDirect ? 'var(--sev-major)' : 'var(--text-muted)',
-                          fontSize: '0.7rem',
-                        }}
-                      >
-                        {item.direct_interaction_count} Direct
-                      </span>
-                      <span
-                        className="badge"
-                        style={{
-                          background: 'rgba(6, 182, 212, 0.12)',
-                          color: '#38bdf8',
-                          fontSize: '0.7rem',
-                        }}
-                      >
-                        {item.multi_hop_candidate_count} Multi-Hop
-                      </span>
-                    </div>
-
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 8 }}>
-                      {new Date(item.created_at).toLocaleString()}
-                    </div>
-                  </div>
+                    <span className="hist-row-name">{latest.patient_name}</span>
+                    <span className="small muted">
+                      {latest.performed_by}, {new Date(latest.created_at).toLocaleString()}
+                    </span>
+                    <span className="hist-row-chips">
+                      <span className="hist-chip">{plural(latest.direct_interaction_count, 'direct pair', 'direct pairs')}</span>
+                      <span className="hist-chip">{latest.multi_hop_candidate_count} through other drugs</span>
+                      {repeats > 0 && <span className="hist-chip hist-chip-quiet">+{repeats} earlier, same result</span>}
+                    </span>
+                  </button>
                 );
               })}
             </div>
-          </div>
+          </Tile>
 
-          {/* Assessment Detail Column */}
-          {selectedAssessment ? (
-            <div className="card">
-              <div className="card-header">
+          {selected ? (
+            <Tile as="section" aria-label="Screening result">
+              <div className="hist-detail-head">
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                    <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.2)', color: '#818cf8' }}>
-                      Evaluation #{selectedAssessment.assessment_id}
-                    </span>
-                    <span className="badge badge-synthetic">MRN: {selectedAssessment.mrn}</span>
-                  </div>
-                  <h2>{selectedAssessment.patient_name}</h2>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                    Performed by <strong>{selectedAssessment.performed_by}</strong> on{' '}
-                    {new Date(selectedAssessment.created_at).toLocaleString()}
-                  </div>
+                  <h2>{selected.patient_name}</h2>
+                  <p className="small muted">
+                    Record {selected.mrn}. Screened by {selected.performed_by} on {new Date(selected.created_at).toLocaleString()}
+                    {selectedRow && selectedRow.repeats > 0 ? `, and ${plural(selectedRow.repeats, 'time', 'times')} before with the same result` : ''}.
+                  </p>
                 </div>
-
-                <Link
-                  href={`/patients/${selectedAssessment.patient_id}`}
-                  className="btn btn-primary btn-sm"
-                >
-                  Open Patient Profile →
+                <Link href={`/patients/${selected.patient_id}`} className="btn btn-primary btn-sm">
+                  Open patient
                 </Link>
               </div>
 
-              {/* Assessment Notes */}
-              {selectedAssessment.assessment_notes && (
-                <div
-                  style={{
-                    background: 'rgba(255, 255, 255, 0.03)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 'var(--radius-sm)',
-                    padding: '10px 14px',
-                    fontSize: '0.85rem',
-                    marginBottom: 20,
-                  }}
-                >
-                  <strong>Clinical Note:</strong> {selectedAssessment.assessment_notes}
-                </div>
+              {selected.assessment_notes && <p className="hist-note small">{selected.assessment_notes}</p>}
+
+              <div className="hist-stats">
+                <Stat value={selected.total_active_medications} label="medicines" />
+                <Stat value={selected.direct_interaction_count} label="direct pairs" tone="major" />
+                <Stat value={selected.multi_hop_candidate_count} label="through other drugs" tone="steel" />
+              </div>
+
+              {selected.findings.length === 0 ? (
+                <p className="muted">No interactions were found for this patient.</p>
+              ) : (
+                <>
+                  {group('Direct pairs', 'Two of the patient’s medicines with a documented interaction. Most severe first.', direct)}
+                  {group('Through 1 other drug', 'Two medicines linked through a third drug. These are leads to review, not proven interactions.', viaOne)}
+                  {group('Through 2 other drugs', 'A longer chain. Also a lead to review, not a proven interaction.', viaTwo)}
+                </>
               )}
-
-              {/* Summary Badges */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 12, marginBottom: 24 }}>
-                <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: 12, borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Active Drugs</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800 }}>{selectedAssessment.total_active_medications}</div>
-                </div>
-
-                <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: 12, borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Direct Pairs</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#f43f5e' }}>{selectedAssessment.direct_interaction_count}</div>
-                </div>
-
-                <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: 12, borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Multi-Hop Paths</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#06b6d4' }}>{selectedAssessment.multi_hop_candidate_count}</div>
-                </div>
-              </div>
-
-              {/* Findings Breakdown */}
-              <div>
-                <h3 style={{ marginBottom: 14 }}>Recorded Assessment Findings ({selectedAssessment.findings.length})</h3>
-
-                {selectedAssessment.findings.length === 0 ? (
-                  <p style={{ color: 'var(--text-muted)' }}>No adverse interaction findings persisted for this assessment session.</p>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {selectedAssessment.findings.map((f) => (
-                      <div
-                        key={f.finding_id}
-                        style={{
-                          background: 'rgba(15, 23, 42, 0.7)',
-                          border: '1px solid var(--border-subtle)',
-                          borderRadius: 'var(--radius-md)',
-                          padding: 14,
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                          <span
-                            className="badge"
-                            style={{
-                              background:
-                                f.finding_type === 'DOCUMENTED_DIRECT'
-                                  ? 'rgba(244, 63, 94, 0.15)'
-                                  : 'rgba(6, 182, 212, 0.15)',
-                              color: f.finding_type === 'DOCUMENTED_DIRECT' ? '#fb7185' : '#38bdf8',
-                              fontSize: '0.72rem',
-                            }}
-                          >
-                            {f.finding_type === 'DOCUMENTED_DIRECT'
-                              ? 'Documented interaction'
-                              : `Candidate pathway (hypothesis) — ${f.hop_count} hops`}
-                          </span>
-
-                          <span className={`badge ${getSeverityBadgeClass(f.severity_level)}`}>
-                            {f.severity_level}
-                          </span>
-                        </div>
-
-                        {f.traversal_path && (
-                          <div
-                            style={{
-                              fontFamily: 'var(--font-mono)',
-                              fontSize: '0.85rem',
-                              color: '#a5b4fc',
-                              background: '#0d1322',
-                              padding: '8px 12px',
-                              borderRadius: 'var(--radius-sm)',
-                              marginBottom: 8,
-                            }}
-                          >
-                            {f.traversal_path}
-                          </div>
-                        )}
-
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'grid', gap: 4 }}>
-                          {f.mechanism_category && (
-                            <div>
-                              <strong>Mechanism:</strong> {f.mechanism_category}
-                            </div>
-                          )}
-                          <div>
-                            <strong>Evidence Sources:</strong>{' '}
-                            <span style={{ fontFamily: 'var(--font-mono)', color: '#67e8f9' }}>
-                              {f.evidence_sources}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+            </Tile>
           ) : (
-            <div className="card empty-state">
-              <p>Select an evaluation from the list to view its audit findings.</p>
-            </div>
+            <Tile className="empty-state">
+              <p>Pick a screening on the left to see what it found.</p>
+            </Tile>
           )}
         </div>
       )}
