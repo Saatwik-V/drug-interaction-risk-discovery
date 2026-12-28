@@ -884,6 +884,8 @@ export class GraphEngine {
       busy = true;
       if (sim.alpha() <= 0.02) {
         for (const n of this.nodes.values()) this.cache.set(n.id, { x: n.x, y: n.y, pinned: n.pinned });
+        // the layout has just settled: frame the final shape, not the half-spread one
+        if (!this.userMoved && !this.drag) this.fit(true);
       }
     }
     // appear / leave

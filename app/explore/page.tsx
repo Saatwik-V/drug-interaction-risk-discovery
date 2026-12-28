@@ -67,6 +67,15 @@ function Explorer() {
     })();
   }, [sp]);
 
+  // Two or more searched drugs: start with their direct interactions only, so the graph stays readable.
+  const prevCount = useRef(0);
+  useEffect(() => {
+    if (centres.length >= 2 && prevCount.current < 2) {
+      setHops(1);
+    }
+    prevCount.current = centres.length;
+  }, [centres.length]);
+
   useEffect(() => {
     if (!centres.length || !auto.current) return;
     const t1 = setTimeout(() => auto.current && setHops(2), 1500);
