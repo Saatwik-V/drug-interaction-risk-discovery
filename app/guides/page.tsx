@@ -42,7 +42,7 @@ export default function GuidesPage() {
   }, [active]);
 
   return (
-    <div className="app-container">
+    <div className="app-container page">
       <div className="hero-banner" style={{ marginBottom: 24 }}>
         <span className="badge badge-doctor" style={{ marginBottom: 8, display: 'inline-block' }}>
           Reference documentation

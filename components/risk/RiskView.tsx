@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { evidenceLabel } from '@/lib/ui/graph/severity';
 import SeverityPill from '@/components/ui/SeverityPill';
 import VerifyOnDisk from '@/components/ui/VerifyOnDisk';
 import RiskGraph from '@/components/risk/RiskGraph';
@@ -263,7 +264,7 @@ function WhyPanel({ assessment, sel }: { assessment: RiskAssessment | null; sel:
           <dt>Recorded mechanism</dt>
           <dd>{d.mechanism_categories || 'No mechanism category recorded'}</dd>
           <dt>Evidence source</dt>
-          <dd className="mono">{d.evidence_sources}</dd>
+          <dd className="mono">{evidenceLabel(d.evidence_sources)}</dd>
         </dl>
         <VerifyOnDisk
           query={`SELECT p.pair_id, a.canonical_name AS drug_a, b.canonical_name AS drug_b, s.severity_level\nFROM ddi_pairs p\nJOIN drugs a ON a.drug_id = p.drug_a_id\nJOIN drugs b ON b.drug_id = p.drug_b_id\nLEFT JOIN ddi_severities s ON s.pair_id = p.pair_id\nWHERE (a.canonical_name = '${esc(d.drug_a_name)}' AND b.canonical_name = '${esc(d.drug_b_name)}')\n   OR (a.canonical_name = '${esc(d.drug_b_name)}' AND b.canonical_name = '${esc(d.drug_a_name)}');`}

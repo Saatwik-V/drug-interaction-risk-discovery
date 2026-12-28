@@ -30,12 +30,13 @@
     "test:v2": "tsx tests/integration/test_v2_api.ts",
     "test:legacy": "tsx tests/integration/test_legacy_compat.ts",
     "deploy:bootstrap": "tsx scripts/deploy/bootstrap.ts",
-    "test:bootstrap": "tsx tests/integration/test_deploy_bootstrap.ts"
+    "test:bootstrap": "tsx tests/integration/test_deploy_bootstrap.ts",
+    "evidence": "tsx scripts/build-evidence.ts",
+    "prebuild": "npm run --silent evidence"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^6.0.0",
-    "@fontsource-variable/jetbrains-mono": "^6.0.0",
     "bcryptjs": "^3.0.3",
+    "d3-force": "^3.0.1",
     "dotenv": "^16.4.7",
     "jose": "^6.2.12",
     "lucide-react": "^1.66.0",
@@ -50,6 +51,7 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@types/bcryptjs": "^2.4.6",
+    "@types/d3-force": "^3.0.10",
     "@types/node": "^22.13.8",
     "@types/pg": "^8.11.11",
     "@types/react": "^19.3.4",

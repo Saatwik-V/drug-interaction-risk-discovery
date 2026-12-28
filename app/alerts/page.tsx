@@ -96,7 +96,7 @@ export default function AlertsPage() {
   };
 
   return (
-    <div className="app-container">
+    <div className="app-container page">
       {/* Header */}
       <div className="hero-banner" style={{ marginBottom: 28 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>

@@ -1,386 +1,301 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, Suspense } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Plus, Search, Trash2 } from 'lucide-react';
 import AddPatientModal from '@/components/modals/AddPatientModal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { SeverityGlyph } from '@/components/ui/SeverityPill';
 import { useToast } from '@/components/ui/Toast';
+import { api, type AlertRow, type Patient, type PatientRisk, type SessionUser } from '@/lib/ui/api';
 import { errorMessage } from '@/lib/ui/error-message';
+import { normalizeSeverity, severityRank } from '@/lib/ui/graph/severity';
 
-// This page is always behind auth middleware and fetches per-session data
-// client-side regardless, so static prerendering was never valid for it —
-// kept as a safety net alongside the Suspense boundary below (Next's
-// static-export bailout check for useSearchParams() in a client component
-// still requires an actual Suspense boundary; `dynamic` alone doesn't
-// satisfy it).
 export const dynamic = 'force-dynamic';
 
-// Isolates the one hook (useSearchParams) that forces Next's CSR bailout
-// check, so only this tiny component needs the Suspense boundary instead of
-// the whole dashboard tree.
 function ForbiddenRedirectToast() {
-  const searchParams = useSearchParams();
+  const sp = useSearchParams();
   const router = useRouter();
   const { addToast } = useToast();
-
   useEffect(() => {
-    if (searchParams.get('forbidden') === 'admin') {
-      addToast({
-        type: 'error',
-        title: 'Admin Console requires a different role',
-        message: "That section is restricted to the ADMIN role. You're signed in as a DOCTOR.",
-      });
+    if (sp.get('forbidden') === 'admin') {
+      addToast({ type: 'error', title: 'The admin console needs a different role', message: 'That section is limited to the ADMIN role. You are signed in as a doctor.' });
       router.replace('/dashboard');
     }
-  }, [searchParams, addToast, router]);
-
+  }, [sp, addToast, router]);
   return null;
 }
 
-interface Patient {
-  patient_id: number;
-  mrn: string;
-  full_name: string;
-  date_of_birth: string;
-  gender: string;
-  is_synthetic: boolean;
-  active_medication_count: number;
+/** Summary of the latest saved screening per patient (from /api/alerts). Patients never screened have no entry. */
+function riskFromAlerts(rows: AlertRow[]): { byPatient: Map<number, PatientRisk>; drugCounts: Array<[string, number]>; longest: number } {
+  const latest = new Map<number, AlertRow>();
+  for (const r of rows) {
+    const old = latest.get(r.patient_id);
+    if (!old || r.created_at > old.created_at) latest.set(r.patient_id, r);
+  }
+  const byPatient = new Map<number, PatientRisk>();
+  const drugs = new Map<string, number>();
+  let longest = 0;
+  for (const [pid, row] of latest) {
+    const risk: PatientRisk = { major: 0, moderate: 0, minor: 0, direct: 0, hidden: 0, longestHop: 0, maxSeverity: 'None' };
+    for (const f of row.findings) {
+      const sev = normalizeSeverity(f.severity_level);
+      if (sev === 'Major') risk.major++;
+      else if (sev === 'Moderate') risk.moderate++;
+      else if (sev === 'Minor') risk.minor++;
+      if (severityRank(sev) > severityRank(risk.maxSeverity)) risk.maxSeverity = sev;
+      if (f.hop_count === 1) risk.direct++;
+      else {
+        risk.hidden++;
+        risk.longestHop = Math.max(risk.longestHop, f.hop_count);
+      }
+      if (sev === 'Major') {
+        for (const n of new Set(f.traversal_path.split(/\s*(?:<->|->)\s*/).map((s) => s.trim()).filter(Boolean))) drugs.set(n, (drugs.get(n) ?? 0) + 1);
+      }
+    }
+    longest = Math.max(longest, risk.longestHop);
+    byPatient.set(pid, risk);
+  }
+  return { byPatient, drugCounts: [...drugs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6), longest };
 }
 
-interface UserProfile {
-  userId: number;
-  username: string;
-  fullName: string;
-  role: 'DOCTOR' | 'ADMIN';
-}
+type SortKey = 'name' | 'meds' | 'risk' | 'hidden';
+type Filter = 'all' | 'major' | 'hidden' | 'unscreened';
 
-export default function DoctorDashboard() {
+function Dashboard() {
   const { addToast } = useToast();
-  const [patients, setPatients] = useState<Patient[]>([]);
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [allPatients, setPatients] = useState<Patient[]>([]);
+  const [scope, setScope] = useState<'mine' | 'all' | null>(null);
+  const [alerts, setAlerts] = useState<AlertRow[] | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<SortKey>('risk');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [addOpen, setAddOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ id: number; name: string } | null>(null);
-  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const fetchPatients = async () => {
+  const load = useCallback(async () => {
+    setError(null);
     try {
-      const res = await fetch('/api/patients');
-      if (!res.ok) throw new Error('Failed to retrieve patients from PostgreSQL.');
-      const data = await res.json();
-      if (data.success) {
-        setPatients(data.data || []);
-      }
-    } catch (err) {
-      setError(errorMessage(err) || 'Error fetching patients.');
+      const [p, me] = await Promise.all([api.patients(), api.me().catch(() => null)]);
+      setPatients(p);
+      setUser(me);
+    } catch (e) {
+      setError(errorMessage(e) || 'The patient list could not be loaded.');
+    } finally {
+      setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    let isMounted = true;
-    async function fetchData() {
-      setLoading(true);
-      setError(null);
-      try {
-        const userRes = await fetch('/api/auth/me');
-        if (userRes.ok) {
-          const userData = await userRes.json();
-          if (userData.success && isMounted) {
-            setUser(userData.user);
-          }
-        }
-
-        const patientsRes = await fetch('/api/patients');
-        if (!patientsRes.ok) {
-          throw new Error('Failed to retrieve patient cohort from relational database.');
-        }
-        const patientsData = await patientsRes.json();
-        if (patientsData.success && isMounted) {
-          setPatients(patientsData.data || []);
-        } else {
-          throw new Error(patientsData.error || 'Unknown error occurred while fetching patients.');
-        }
-      } catch (err) {
-        if (isMounted) setError(errorMessage(err) || 'Error communicating with database services.');
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    }
-
-    fetchData();
-
-    return () => {
-      isMounted = false;
-    };
+    api.alerts().then(setAlerts).catch(() => setAlerts([]));
   }, []);
 
-  const handleDeletePatient = (patientId: number, name: string) => {
-    setPendingDelete({ id: patientId, name });
-  };
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load once on mount
+    load();
+  }, [load]);
 
-  const confirmDeletePatient = async () => {
+  // A doctor sees their own panel first; the whole practice is one click away.
+  const panelMine = useMemo(() => (user?.role === 'DOCTOR' ? allPatients.filter((p) => p.primary_doctor === user.username) : []), [allPatients, user]);
+  const hasPanels = panelMine.length > 0 && panelMine.length < allPatients.length;
+  const effectiveScope = hasPanels ? scope ?? 'mine' : 'all';
+  const patients = effectiveScope === 'mine' ? panelMine : allPatients;
+  const summary = useMemo(() => {
+    const ids = new Set(patients.map((p) => p.patient_id));
+    return riskFromAlerts((alerts ?? []).filter((a) => ids.has(a.patient_id)));
+  }, [alerts, patients]);
+  const riskOf = useCallback((p: Patient): PatientRisk | undefined => p.risk ?? summary.byPatient.get(p.patient_id), [summary]);
+
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    let list = patients.filter((p) => !needle || p.full_name.toLowerCase().includes(needle) || p.mrn.toLowerCase().includes(needle) || (p.primary_condition ?? '').toLowerCase().includes(needle));
+    if (filter !== 'all') {
+      list = list.filter((p) => {
+        const r = riskOf(p);
+        if (filter === 'unscreened') return !r;
+        if (filter === 'major') return !!r && r.major > 0;
+        return !!r && r.hidden > 0;
+      });
+    }
+    const score = (p: Patient) => {
+      const r = riskOf(p);
+      return r ? severityRank(r.maxSeverity) * 1000 + r.major * 20 + r.moderate * 4 + r.hidden : -1;
+    };
+    return [...list].sort((a, b) => {
+      if (sort === 'name') return a.full_name.localeCompare(b.full_name);
+      if (sort === 'meds') return (b.active_medication_count ?? 0) - (a.active_medication_count ?? 0);
+      if (sort === 'hidden') return (riskOf(b)?.hidden ?? -1) - (riskOf(a)?.hidden ?? -1);
+      return score(b) - score(a);
+    });
+  }, [patients, q, filter, sort, riskOf]);
+
+  const screened = patients.filter((p) => riskOf(p)).length;
+  const dist = useMemo(() => {
+    const d = { Major: 0, Moderate: 0, Minor: 0, None: 0, Unscreened: 0 };
+    for (const p of patients) {
+      const r = riskOf(p);
+      if (!r) d.Unscreened++;
+      else if (r.maxSeverity === 'Major') d.Major++;
+      else if (r.maxSeverity === 'Moderate') d.Moderate++;
+      else if (r.maxSeverity === 'Minor') d.Minor++;
+      else d.None++;
+    }
+    return d;
+  }, [patients, riskOf]);
+  const hiddenTotal = patients.reduce((s, p) => s + (riskOf(p)?.hidden ?? 0), 0);
+  const maxDrug = summary.drugCounts[0]?.[1] ?? 1;
+
+  const confirmDelete = async () => {
     if (!pendingDelete) return;
-    setDeleteLoading(true);
+    setDeleting(true);
     try {
       const res = await fetch(`/api/patients/${pendingDelete.id}`, { method: 'DELETE' });
       const data = await res.json();
-      if (data.success) {
-        addToast({
-          type: 'success',
-          title: 'Patient Deleted (CASCADE)',
-          message: data.message,
-        });
-        fetchPatients();
-      } else {
-        addToast({
-          type: 'error',
-          title: 'Deletion Failed',
-          message: data.error,
-        });
-      }
-    } catch (err) {
-      addToast({
-        type: 'error',
-        title: 'Error',
-        message: errorMessage(err),
-      });
+      if (!data.success) throw new Error(data.error || 'Deletion failed.');
+      addToast({ type: 'success', title: 'Patient deleted (CASCADE)', message: data.message });
+      setPatients((l) => l.filter((p) => p.patient_id !== pendingDelete.id));
+    } catch (e) {
+      addToast({ type: 'error', title: 'Deletion failed', message: errorMessage(e) });
     } finally {
-      setDeleteLoading(false);
+      setDeleting(false);
       setPendingDelete(null);
     }
   };
 
-  const filteredPatients = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return patients;
-    return patients.filter(
-      (p) =>
-        p.full_name.toLowerCase().includes(q) ||
-        p.mrn.toLowerCase().includes(q) ||
-        p.patient_id.toString().includes(q)
-    );
-  }, [patients, searchQuery]);
-
-  const totalPatients = patients.length;
-  const polypharmacyCandidates = patients.filter((p) => p.active_medication_count >= 2).length;
-  const totalActiveMedications = patients.reduce(
-    (acc, curr) => acc + (curr.active_medication_count || 0),
-    0
-  );
-
   return (
-    <div className="app-container">
-      <Suspense fallback={null}>
-        <ForbiddenRedirectToast />
-      </Suspense>
-
-      {/* Welcome Banner */}
-      <div
-        className="hero-banner"
-        style={{
-          marginBottom: 28,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 20,
-        }}
-      >
+    <div className="app-container page">
+      <Suspense fallback={null}><ForbiddenRedirectToast /></Suspense>
+      <div className="page-head">
         <div>
-          <span className="badge badge-doctor" style={{ marginBottom: 10, display: 'inline-block' }}>
-            Clinical operating system
-          </span>
-          <h1 className="hero-title">
-            Welcome, {user ? user.fullName : 'Doctor'}
-          </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', marginTop: 4 }}>
-            Synthetic Patient Cohort &amp; Direct-to-Multi-Hop Polypharmacy Interaction Screening
+          <h1>Patients</h1>
+          <p>
+            {user ? `Signed in as ${user.fullName || user.username}. ` : ''}
+            {loading ? 'Loading the panel.' : `${patients.length} synthetic ${patients.length === 1 ? 'patient' : 'patients'}, ${screened} screened.`}
           </p>
         </div>
-        <div>
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="btn btn-primary"
-            style={{ padding: '12px 20px', fontWeight: 700 }}
-          >
-            + Add Synthetic Patient
-          </button>
-        </div>
+        <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}><Plus size={15} /> Add Synthetic Patient</button>
       </div>
 
-      {/* Cohort KPI Stat Cards */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: 16,
-          marginBottom: 28,
-        }}
-      >
-        <div className="card">
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Total Cohort Patients
-          </div>
-          <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-main)', marginTop: 8 }}>
-            {totalPatients}
-          </div>
-          <div style={{ color: 'var(--accent-cyan)', fontSize: '0.75rem', marginTop: 4 }}>
-            PostgreSQL Ground Truth
-          </div>
+      {error && (
+        <div className="alert alert-error" role="alert">
+          <strong>The patient list could not be loaded.</strong> {error}{' '}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setLoading(true); load(); }}>Try again</button>
         </div>
+      )}
 
-        <div className="card">
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Active Polypharmacy Regimens
+      {!error && (
+        <section className="overview" aria-label="Panel overview">
+          <div className="ov-block">
+            <h2 className="h-sm">Highest severity per patient</h2>
+            {alerts === null ? <div className="skeleton" style={{ height: 26 }} /> : (
+              <>
+                <div className="dist" role="img" aria-label={`Of ${patients.length} patients: ${dist.Major} Major, ${dist.Moderate} Moderate, ${dist.Minor} Minor, ${dist.None} none found, ${dist.Unscreened} not screened`}>
+                  {(['Major', 'Moderate', 'Minor', 'None', 'Unscreened'] as const).map((k) => dist[k] > 0 && (
+                    <span key={k} className={`dist-seg dist-${k.toLowerCase()}`} style={{ flexGrow: dist[k] }} title={`${k}: ${dist[k]}`} />
+                  ))}
+                </div>
+                <ul className="dist-key">
+                  <li><SeverityGlyph severity="Major" size={9} /> Major {dist.Major}</li>
+                  <li><SeverityGlyph severity="Moderate" size={9} /> Moderate {dist.Moderate}</li>
+                  <li><SeverityGlyph severity="Minor" size={9} /> Minor {dist.Minor}</li>
+                  <li>None found {dist.None}</li>
+                  <li>Not screened {dist.Unscreened}</li>
+                </ul>
+              </>
+            )}
           </div>
-          <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--sev-moderate)', marginTop: 8 }}>
-            {polypharmacyCandidates}
-          </div>
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: 4 }}>
-            Candidates for Graph Traversal (&ge;2 meds)
-          </div>
-        </div>
-
-        <div className="card">
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Total Prescribed Regimen Orders
-          </div>
-          <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--primary)', marginTop: 8 }}>
-            {totalActiveMedications}
-          </div>
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: 4 }}>
-            Harmonized Rx across patient registry
-          </div>
-        </div>
-      </div>
-
-      {/* Patient Cohort Table Card */}
-      <div className="card">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 20,
-            flexWrap: 'wrap',
-            gap: 12,
-          }}
-        >
-          <div>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-main)' }}>
-              Synthetic Patient Registry
-            </h2>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: 2 }}>
-              Select a patient record to view active prescriptions or launch multi-hop graph risk discovery.
+          <div className="ov-block">
+            <h2 className="h-sm">Hidden pathways</h2>
+            <p className="ov-big tabular">{alerts === null ? '...' : hiddenTotal}</p>
+            <p className="small muted">
+              {alerts === null ? '' : `candidate pathways across the panel that a pairwise lookup cannot see${summary.longest ? `. The longest is ${summary.longest} hops.` : '.'}`}
             </p>
           </div>
-          <div style={{ minWidth: 260 }}>
-            <input
-              type="text"
-              placeholder="Search by name, MRN, or ID..."
-              className="input-field"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
+          <div className="ov-block">
+            <h2 className="h-sm">Drugs in the most Major findings</h2>
+            {alerts === null ? <div className="skeleton" style={{ height: 80 }} /> : summary.drugCounts.length === 0 ? (
+              <p className="small muted">No Major findings in the saved screenings.</p>
+            ) : (
+              <ul className="bars">
+                {summary.drugCounts.map(([d, n]) => (
+                  <li key={d}><span className="bars-label">{d}</span><span className="bars-track"><span className="bars-fill" style={{ width: `${(n / maxDrug) * 100}%` }} /></span><span className="tabular bars-n">{n}</span></li>
+                ))}
+              </ul>
+            )}
           </div>
-        </div>
+          <p className="ov-src small muted">Figures come from the latest saved screening of each patient (the assessment history), not from a new run.</p>
+        </section>
+      )}
 
-        {error && (
-          <div
-            style={{
-              padding: '12px 16px',
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--sev-major-bg)',
-              border: '1px solid var(--sev-major-border)',
-              color: '#fca5a5',
-              fontSize: '0.875rem',
-              marginBottom: 16,
-            }}
-          >
-            {error}
+      <div className="toolbar">
+        {hasPanels && (
+          <div className="seg" role="group" aria-label="Which patients">
+            <button type="button" className={`seg-btn${effectiveScope === 'mine' ? ' on' : ''}`} aria-pressed={effectiveScope === 'mine'} onClick={() => setScope('mine')} data-testid="scope-mine">My panel ({panelMine.length})</button>
+            <button type="button" className={`seg-btn${effectiveScope === 'all' ? ' on' : ''}`} aria-pressed={effectiveScope === 'all'} onClick={() => setScope('all')} data-testid="scope-all">All patients ({allPatients.length})</button>
           </div>
         )}
+        <div className="search">
+          <Search size={15} aria-hidden="true" />
+          <input type="search" placeholder="Search by name, MRN or condition" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search patients" />
+        </div>
+        <div className="seg" role="group" aria-label="Filter patients">
+          {([['all', 'All'], ['major', 'Has Major'], ['hidden', 'Has hidden pathway'], ['unscreened', 'Not screened']] as Array<[Filter, string]>).map(([k, label]) => (
+            <button key={k} type="button" className={`seg-btn${filter === k ? ' on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{label}</button>
+          ))}
+        </div>
+        <label className="sort">
+          <span className="muted small">Sort by</span>
+          <select className="form-select" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+            <option value="risk">Highest risk</option>
+            <option value="hidden">Most hidden pathways</option>
+            <option value="meds">Most medicines</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+      </div>
 
+      <div className="panel table-panel">
         {loading ? (
-          <div style={{ textAlign: 'center', padding: '48px 0', color: 'var(--text-muted)' }}>
-            <div className="spinner" style={{ margin: '0 auto 16px' }} />
-            <div>Querying PostgreSQL patient records...</div>
-          </div>
-        ) : filteredPatients.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '48px 0', color: 'var(--text-muted)' }}>
-            No patient records found matching query.
+          <div role="status" aria-label="Loading patients">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton" style={{ height: 46, marginBottom: 8 }} />)}</div>
+        ) : rows.length === 0 ? (
+          <div className="empty">
+            <strong>{patients.length === 0 ? 'No patients yet' : 'No patient matches'}</strong>
+            {patients.length === 0 ? 'Add a synthetic patient to start screening.' : 'Clear the search or change the filter.'}
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="table">
+          <div className="table-responsive">
+            <table className="table patient-table">
               <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Patient Name</th>
-                  <th>MRN</th>
-                  <th>Date of Birth</th>
-                  <th>Gender</th>
-                  <th>Active Medications</th>
-                  <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
+                <tr><th>Patient</th><th>Medicines</th><th>Risk summary</th><th>Longest hidden pathway</th><th /></tr>
               </thead>
               <tbody>
-                {filteredPatients.map((p) => {
-                  const hasPolypharmacy = (p.active_medication_count || 0) >= 2;
+                {rows.map((p, rowIx) => {
+                  const r = riskOf(p);
                   return (
-                    <tr key={p.patient_id}>
-                      <td style={{ fontFamily: 'monospace', color: 'var(--text-muted)' }}>
-                        #{p.patient_id}
-                      </td>
-                      <td style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-                        <Link
-                          href={`/patients/${p.patient_id}`}
-                          style={{ color: 'var(--text-main)', textDecoration: 'none' }}
-                        >
-                          {p.full_name}
-                        </Link>
-                      </td>
-                      <td style={{ fontFamily: 'monospace', color: 'var(--accent-cyan)' }}>
-                        {p.mrn}
-                      </td>
-                      <td>{p.date_of_birth}</td>
-                      <td>{p.gender}</td>
+                    <tr key={p.patient_id} data-testid="patient-row" data-tour={rowIx === 0 ? 'patient-row' : undefined}>
                       <td>
-                        <span
-                          className={`badge ${
-                            hasPolypharmacy ? 'badge-major' : 'badge-doctor'
-                          }`}
-                        >
-                          {p.active_medication_count} active{' '}
-                          {p.active_medication_count === 1 ? 'drug' : 'drugs'}
-                        </span>
+                        <Link href={`/patients/${p.patient_id}`} className="pt-link no-underline"><strong>{p.full_name}</strong></Link>
+                        <div className="muted small">{p.primary_condition || 'No condition recorded'}, <span className="mono">{p.mrn}</span></div>
                       </td>
+                      <td className="tabular">{p.active_medication_count ?? 0}</td>
                       <td>
-                        <span className="badge badge-safe">Synthetic Guarded</span>
+                        {r ? (
+                          <span className="risk-chips">
+                            {r.major > 0 && <span className="rc rc-major"><SeverityGlyph severity="Major" size={9} />{r.major} Major</span>}
+                            {r.moderate > 0 && <span className="rc rc-moderate"><SeverityGlyph severity="Moderate" size={9} />{r.moderate} Moderate</span>}
+                            {r.minor > 0 && <span className="rc rc-minor"><SeverityGlyph severity="Minor" size={9} />{r.minor} Minor</span>}
+                            {r.major + r.moderate + r.minor === 0 && <span className="muted small">None found</span>}
+                          </span>
+                        ) : (
+                          <span className="muted small">Not screened yet</span>
+                        )}
                       </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                          <Link
-                            href={`/patients/${p.patient_id}`}
-                            className="btn btn-secondary btn-sm"
-                          >
-                            Screen Regimen &rarr;
-                          </Link>
-                          {user?.role === 'ADMIN' && (
-                            <button
-                              onClick={() => handleDeletePatient(p.patient_id, p.full_name)}
-                              className="btn btn-sm"
-                              style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.3)' }}
-                              title="Delete Patient (CASCADE)"
-                            >
-                              Delete
-                            </button>
-                          )}
-                        </div>
+                      <td>{r ? (r.hidden > 0 ? <span><strong className="tabular">{r.longestHop}</strong> hops <span className="muted small">({r.hidden} hidden)</span></span> : <span className="muted small">None</span>) : <span className="muted small">Not screened</span>}</td>
+                      <td className="right">
+                        <Link href={`/patients/${p.patient_id}`} className="btn btn-secondary btn-sm">Open</Link>{' '}
+                        <button type="button" className="btn btn-ghost btn-sm" aria-label={`Delete ${p.full_name}`} onClick={() => setPendingDelete({ id: p.patient_id, name: p.full_name })}><Trash2 size={14} /></button>
                       </td>
                     </tr>
                   );
@@ -391,34 +306,21 @@ export default function DoctorDashboard() {
         )}
       </div>
 
-      <AddPatientModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onSuccess={() => {
-          addToast({
-            type: 'success',
-            title: 'Patient Registered',
-            message: 'New synthetic patient created in PostgreSQL table "patients".',
-          });
-          fetchPatients();
-        }}
-      />
-
+      <AddPatientModal isOpen={addOpen} onClose={() => setAddOpen(false)} onSuccess={() => { setAddOpen(false); addToast({ type: 'success', title: 'Patient created', message: 'The synthetic patient was saved in PostgreSQL.' }); load(); }} />
       <ConfirmDialog
         isOpen={!!pendingDelete}
-        title="Delete patient record"
-        message={
-          pendingDelete
-            ? `This permanently deletes "${pendingDelete.name}" and cascades to all their prescriptions and risk assessments in PostgreSQL. This can't be undone.`
-            : ''
-        }
+        title="Delete patient"
+        message={pendingDelete ? `This permanently deletes "${pendingDelete.name}" and cascades to all their prescriptions and risk assessments in PostgreSQL. It cannot be undone.` : ''}
         confirmText="Delete patient"
-        confirmKeyword="DELETE"
         destructive
-        loading={deleteLoading}
-        onConfirm={confirmDeletePatient}
+        loading={deleting}
+        onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
       />
     </div>
   );
+}
+
+export default function DashboardPage() {
+  return <Dashboard />;
 }

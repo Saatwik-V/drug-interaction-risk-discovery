@@ -12,7 +12,8 @@ test.describe('RxGraph smoke test', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText('cannot see');
     await page.waitForTimeout(2000); // let the animation loop run
     expect(errors, 'the hero animation must not throw').toEqual([]);
-    await expect(page.getByRole('img', { name: /Animated interaction graph/ })).toBeVisible();
+    // v2: the hero is an interactive group (the canvas inside is focusable), no longer a static image
+    await expect(page.getByRole('group', { name: /Animated interaction graph/ })).toBeVisible();
   });
 
   test('protected pages redirect an anonymous visitor to the login page', async ({ page }) => {

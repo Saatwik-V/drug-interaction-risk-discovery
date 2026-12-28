@@ -20,7 +20,7 @@ const PUBLIC_API = [
   '/api/demo/info',
   '/api/demo/accounts',
 ];
-const PUBLIC_PAGES = ['/', '/login', '/status'];
+const PUBLIC_PAGES = ['/', '/login', '/status', '/system', '/learn', '/architecture'];
 const STATIC_FILE = /\.(?:png|jpe?g|gif|svg|ico|webp|avif|css|js|map|txt|woff2?|ttf)$/i;
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 

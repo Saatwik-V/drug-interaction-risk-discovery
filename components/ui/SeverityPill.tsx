@@ -1,62 +1,29 @@
 'use client';
 
 import React from 'react';
+import { normalizeSeverity } from '@/lib/ui/graph/severity';
 
 interface SeverityPillProps {
   severity: 'Major' | 'Moderate' | 'Minor' | 'Safe' | 'Unknown' | string;
   size?: 'sm' | 'md';
 }
 
+/** Small glyph so severity is never carried by colour alone: triangle = Major, diamond = Moderate, square = Minor. */
+export function SeverityGlyph({ severity, size = 10 }: { severity: string; size?: number }) {
+  const s = normalizeSeverity(severity);
+  const common = { width: size, height: size, viewBox: '0 0 10 10', 'aria-hidden': true as const, focusable: false as const };
+  if (s === 'Major') return <svg {...common}><path d="M5 0.8 9.4 9H0.6z" fill="currentColor" /></svg>;
+  if (s === 'Moderate') return <svg {...common}><path d="M5 0.4 9.6 5 5 9.6 0.4 5z" fill="currentColor" /></svg>;
+  if (s === 'Minor') return <svg {...common}><rect x="1" y="1" width="8" height="8" fill="currentColor" /></svg>;
+  return <svg {...common}><circle cx="5" cy="5" r="3.6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>;
+}
+
 export default function SeverityPill({ severity, size = 'md' }: SeverityPillProps) {
-  const norm = severity?.toLowerCase() || 'unknown';
-
-  let bg = 'rgba(139, 92, 246, 0.15)';
-  let border = 'rgba(139, 92, 246, 0.4)';
-  let color = '#c084fc';
-  let icon = '●';
-
-  if (norm === 'major' || norm === 'critical') {
-    bg = 'rgba(239, 68, 68, 0.15)';
-    border = 'rgba(239, 68, 68, 0.4)';
-    color = '#f87171';
-    icon = '▲';
-  } else if (norm === 'moderate') {
-    bg = 'rgba(245, 158, 11, 0.15)';
-    border = 'rgba(245, 158, 11, 0.4)';
-    color = '#fbbf24';
-    icon = '◆';
-  } else if (norm === 'minor') {
-    bg = 'rgba(59, 130, 246, 0.15)';
-    border = 'rgba(59, 130, 246, 0.4)';
-    color = '#60a5fa';
-    icon = '■';
-  } else if (norm === 'safe' || norm === 'guarded') {
-    bg = 'rgba(16, 185, 129, 0.15)';
-    border = 'rgba(16, 185, 129, 0.4)';
-    color = '#34d399';
-    icon = '✓';
-  }
-
-  const isSmall = size === 'sm';
-
+  const norm = (severity ?? 'unknown').toLowerCase();
+  const cls = norm === 'safe' || norm === 'guarded' ? 'safe' : normalizeSeverity(severity).toLowerCase();
   return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        padding: isSmall ? '2px 8px' : '4px 10px',
-        borderRadius: 9999,
-        background: bg,
-        border: `1px solid ${border}`,
-        color,
-        fontSize: isSmall ? '0.7rem' : '0.78rem',
-        fontWeight: 700,
-        letterSpacing: '0.03em',
-        textTransform: 'uppercase',
-      }}
-    >
-      <span style={{ fontSize: isSmall ? '0.6rem' : '0.65rem' }}>{icon}</span>
+    <span className={`sev-pill sev-${cls} sev-${size}`}>
+      <SeverityGlyph severity={severity} size={size === 'sm' ? 8 : 10} />
       {severity}
     </span>
   );

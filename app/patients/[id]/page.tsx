@@ -1,775 +1,463 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
-import AddPrescriptionModal from '@/components/modals/AddPrescriptionModal';
-import RiskView from '@/components/risk/RiskView';
+import { ArrowLeft, Pencil, X } from 'lucide-react';
+import AddMedication from '@/components/patient/AddMedication';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import SeverityPill from '@/components/ui/SeverityPill';
 import { useToast } from '@/components/ui/Toast';
+import { api, ApiFailure, type Assessment, type Patient, type Prescription, type SessionUser } from '@/lib/ui/api';
+import { buildPatientModel, describeChange, diffModels, type AssessmentDiff } from '@/lib/ui/graph/model';
+import type { GraphModel } from '@/lib/ui/graph/types';
 import { errorMessage } from '@/lib/ui/error-message';
+import { TOUR_ACTION, type TourActionDetail } from '@/lib/ui/tour';
 
-interface Patient {
-  patient_id: number;
-  mrn: string;
-  full_name: string;
-  date_of_birth: string;
-  gender: string;
-  is_synthetic: boolean;
-  primary_condition?: string | null;
+// The canvas engine and d3-force are only loaded on this page and the explorer, never on the landing page.
+const HopGraph = dynamic(() => import('@/components/graph/HopGraph'), {
+  ssr: false,
+  loading: () => <div className="hopg-skeleton" aria-busy="true">Preparing the graph view</div>,
+});
+
+interface Banner {
+  tone: 'new' | 'clear' | 'none';
+  text: string;
+  diff: AssessmentDiff;
 }
 
-interface Prescription {
-  prescription_id: number;
-  drug_id: number;
-  canonical_name: string;
-  therapeutic_class: string | null;
-  dosage: string;
-  frequency: string;
-  status: string;
-  start_date: string;
-  end_date: string | null;
-  prescribed_by: string;
+function age(dob: string): number | null {
+  const d = new Date(dob);
+  if (Number.isNaN(d.getTime())) return null;
+  return Math.floor((Date.now() - d.getTime()) / (365.25 * 24 * 3600 * 1000));
 }
 
-interface DirectInteraction {
-  pair_id: number;
-  drug_a_id: number;
-  drug_a_name: string;
-  drug_b_id: number;
-  drug_b_name: string;
-  severity_level: string;
-  mechanism_categories: string | null;
-  evidence_sources: string;
-}
-
-interface CandidatePathway {
-  drug_a_id: number;
-  drug_a_name: string;
-  drug_b_id: number;
-  drug_b_name: string;
-  hop_count: number;
-  nodes: string[];
-  node_ids: number[];
-  edge_severities: string[];
-  edge_mechanisms: string[][];
-  edge_sources: string[];
-  bridge_drugs: string[];
-  finding_type: 'CANDIDATE_PATHWAY';
-}
-
-interface AssessmentData {
-  assessment_id: number | null;
-  patient: Patient;
-  active_prescriptions: Prescription[];
-  summary: {
-    total_active_medications: number;
-    direct_interaction_count: number;
-    multi_hop_candidate_count: number;
-    max_severity_found: string;
-    max_hop_depth_searched: number;
-  };
-  direct_findings: DirectInteraction[];
-  multi_hop_candidates: CandidatePathway[];
-  graph_status?: 'ok' | 'skipped' | 'unavailable';
-  scientific_disclaimer: string;
-}
-
-export default function PatientDetailPage() {
+export default function PatientPage() {
   const params = useParams();
   const patientId = params?.id as string;
   const { addToast } = useToast();
 
   const [patient, setPatient] = useState<Patient | null>(null);
-  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
-  const [assessment, setAssessment] = useState<AssessmentData | null>(null);
+  const [rx, setRx] = useState<Prescription[]>([]);
+  const [assessment, setAssessment] = useState<Assessment | null>(null);
+  const [model, setModel] = useState<GraphModel | null>(null);
+  const prevModel = useRef<GraphModel | null>(null);
+  const [banner, setBanner] = useState<Banner | null>(null);
+  const [pulse, setPulse] = useState<{ ids: string[]; token: number }>({ ids: [], token: 0 });
 
   const [loading, setLoading] = useState(true);
-  const [analyzing, setAnalyzing] = useState(false);
+  const [screening, setScreening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [screenError, setScreenError] = useState<string | null>(null);
-  const [assessmentNotes, setAssessmentNotes] = useState('');
-  const [isAddRxModalOpen, setIsAddRxModalOpen] = useState(false);
-  const [pendingDiscontinue, setPendingDiscontinue] = useState<{ id: number; name: string } | null>(null);
-  const [discontinueLoading, setDiscontinueLoading] = useState(false);
-  const [maxHopDepth, setMaxHopDepth] = useState(3);
-  const [currentUserRole, setCurrentUserRole] = useState<'DOCTOR' | 'ADMIN' | null>(null);
-  const [pendingHardDelete, setPendingHardDelete] = useState<{ id: number; name: string } | null>(null);
-  const [hardDeleteLoading, setHardDeleteLoading] = useState(false);
+  const [role, setRole] = useState<SessionUser['role'] | null>(null);
+  const [notes, setNotes] = useState('');
+  const [removing, setRemoving] = useState<Prescription | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [hardDelete, setHardDelete] = useState<Prescription | null>(null);
+  const [hardBusy, setHardBusy] = useState(false);
+  const [editingRx, setEditingRx] = useState<number | null>(null);
+  const [dose, setDose] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ fullName: '', gender: '', dateOfBirth: '', primaryCondition: '' });
+  const [saving, setSaving] = useState(false);
 
-  // Patient demographics edit (PUT /api/patients/[id]) — previously real and
-  // working server-side, but with no button anywhere to reach it.
-  const [isEditingPatient, setIsEditingPatient] = useState(false);
-  const [editFullName, setEditFullName] = useState('');
-  const [editGender, setEditGender] = useState('');
-  const [editDateOfBirth, setEditDateOfBirth] = useState('');
-  const [editPrimaryCondition, setEditPrimaryCondition] = useState('');
-  const [editPatientLoading, setEditPatientLoading] = useState(false);
-
-  // Editable dosage state
-  const [editingRxId, setEditingRxId] = useState<number | null>(null);
-  const [editDosageValue, setEditDosageValue] = useState('');
-
-  const loadPatientData = useCallback(async () => {
-    if (!patientId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/patients/${patientId}`);
-      if (!res.ok) {
-        if (res.status === 404) {
-          throw new Error(`Patient record ID #${patientId} was not found in the database.`);
-        }
-        throw new Error('Failed to load patient records.');
-      }
-      const data = await res.json();
-      if (data.success && data.data) {
-        setPatient(data.data.patient);
-        setPrescriptions(data.data.active_prescriptions || []);
-      } else {
-        throw new Error(data.error || 'Failed to parse patient response.');
-      }
-    } catch (err) {
-      setError(errorMessage(err) || 'Error communicating with database services.');
-    } finally {
-      setLoading(false);
-    }
+  const loadPatient = useCallback(async () => {
+    const r = await api.patient(patientId);
+    setPatient(r.patient);
+    setRx(r.active_prescriptions ?? []);
+    return r;
   }, [patientId]);
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing fetch-on-mount/reset pattern kept as is for the Next 16 upgrade; see docs/04-design-decisions.md (follow-up: move to a data-fetching hook)
-    loadPatientData();
-  }, [loadPatientData]);
+  const screen = useCallback(
+    async (opts?: { action?: { kind: 'add' | 'remove'; drug: string }; note?: string }) => {
+      setScreening(true);
+      setScreenError(null);
+      try {
+        const a = await api.analyze(patientId, 3, opts?.note || notes.trim() || undefined);
+        const next = buildPatientModel(a);
+        const before = prevModel.current;
+        prevModel.current = next;
+        setAssessment(a);
+        setModel(next);
+        if (opts?.action && before) {
+          const diff = diffModels(before, next);
+          const text = describeChange(opts.action.kind, opts.action.drug, diff);
+          setBanner({ tone: diff.added.length ? 'new' : diff.removed.length ? 'clear' : 'none', text, diff });
+          setPulse((p) => ({ ids: diff.addedEdgeIds, token: p.token + 1 }));
+        } else if (!opts?.action) {
+          setBanner(null);
+        }
+        return a;
+      } catch (e) {
+        setScreenError(errorMessage(e) || 'The screening did not run. Try again.');
+        throw e;
+      } finally {
+        setScreening(false);
+      }
+    },
+    [patientId, notes]
+  );
 
-  // Determines whether the ADMIN-only hard-delete action on prescriptions is
-  // shown — the backend already enforces this via requireRole(['ADMIN']),
-  // this is purely so a DOCTOR never sees a button that would just 403.
+  // Initial load: the patient and their medicines, then one screening so the graph is there on arrival.
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success) setCurrentUserRole(d.user.role);
-      })
-      .catch(() => {});
+    let live = true;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        await loadPatient();
+        if (!live) return;
+        setLoading(false);
+        await screen({ note: 'Screened when the patient page was opened' }).catch(() => undefined);
+      } catch (e) {
+        if (!live) return;
+        setError(e instanceof ApiFailure && e.status === 404 ? `Patient #${patientId} was not found.` : errorMessage(e) || 'The patient record could not be loaded.');
+        setLoading(false);
+      }
+    })();
+    api.me().then((u) => live && setRole(u.role)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // screen() is intentionally not a dependency: this runs once per patient id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patientId]);
+
+  const onAdd = async (drug: { id: number; name: string }, dosage: string, frequency: string) => {
+    await api.addPrescription({ patientId: Number(patientId), drugId: drug.id, dosage, frequency });
+    await loadPatient();
+    await screen({ action: { kind: 'add', drug: drug.name } });
+  };
+
+  // The guided tour asks this page to add a medicine so the visitor can watch the graph change.
+  const rxRef = useRef(rx);
+  useEffect(() => {
+    rxRef.current = rx;
+  }, [rx]);
+  const onAddRef = useRef(onAdd);
+  useEffect(() => {
+    onAddRef.current = onAdd;
+  });
+  useEffect(() => {
+    const handler = async (ev: Event) => {
+      const d = (ev as CustomEvent<TourActionDetail>).detail;
+      if (!d || d.action !== 'add-medicine') return;
+      try {
+        for (const name of d.candidates) {
+          const found = await api.searchDrugs(name, 5);
+          const hit = found.drugs.find((x) => x.name.toLowerCase() === name.toLowerCase());
+          if (!hit || rxRef.current.some((r) => r.drug_id === hit.id)) continue;
+          await onAddRef.current(hit, '10 mg', 'Once daily');
+          d.done({ ok: true, drug: hit.name });
+          return;
+        }
+        d.done({ ok: false, message: 'No suitable medicine to add.' });
+      } catch (e) {
+        d.done({ ok: false, message: errorMessage(e) });
+      }
+    };
+    window.addEventListener(TOUR_ACTION, handler);
+    return () => window.removeEventListener(TOUR_ACTION, handler);
   }, []);
 
-  const handleRunScreening = async () => {
-    if (!patientId) return;
-    setAnalyzing(true);
-    setScreenError(null);
+  const confirmRemove = async () => {
+    if (!removing) return;
+    setRemoveBusy(true);
+    setRemoveError(null);
+    const name = removing.canonical_name;
     try {
-      const res = await fetch(`/api/patients/${patientId}/analyze-risk`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          maxHopDepth,
-          notes: assessmentNotes.trim() || undefined,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Interaction risk analysis failed.');
+      try {
+        await api.removePrescription(removing.prescription_id);
+      } catch (e) {
+        // An older server has no DELETE /api/prescriptions/[id]: fall back to discontinuing (keeps history).
+        if (e instanceof ApiFailure && (e.status === 404 || e.status === 405) && /not found|405|status/i.test(e.message)) await api.discontinue(removing.prescription_id);
+        else throw e;
       }
-
-      setAssessment(data.data);
-      addToast({
-        type: 'success',
-        title: 'Risk Discovery Completed',
-        message: `Found ${data.data.summary.direct_interaction_count} direct and ${data.data.summary.multi_hop_candidate_count} multi-hop candidate paths.`,
-      });
-    } catch (err) {
-      setScreenError(errorMessage(err) || 'Error occurred during cross-database risk evaluation.');
-      addToast({
-        type: 'error',
-        title: 'Screening Failed',
-        message: errorMessage(err),
-      });
+      setRemoving(null);
+      await loadPatient();
+      await screen({ action: { kind: 'remove', drug: name } });
+    } catch (e) {
+      setRemoveError(e instanceof ApiFailure && e.status === 403 ? 'Only the doctor who owns this patient can remove a medicine.' : errorMessage(e) || 'The medicine was not removed.');
     } finally {
-      setAnalyzing(false);
+      setRemoveBusy(false);
     }
   };
 
-  const handleUpdateDosage = async (rxId: number) => {
-    if (!editDosageValue.trim()) return;
+  const confirmHardDelete = async () => {
+    if (!hardDelete) return;
+    setHardBusy(true);
     try {
-      const res = await fetch('/api/prescriptions', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prescriptionId: rxId,
-          dosage: editDosageValue.trim(),
-        }),
-      });
+      const res = await fetch(`/api/prescriptions?prescription_id=${hardDelete.prescription_id}`, { method: 'DELETE' });
       const data = await res.json();
-      if (data.success) {
-        addToast({
-          type: 'success',
-          title: 'Dosage Updated (DML)',
-          message: data.message,
-        });
-        setEditingRxId(null);
-        loadPatientData();
-      }
-    } catch (err) {
-      addToast({ type: 'error', title: 'Update Failed', message: errorMessage(err) });
-    }
-  };
-
-  const handleDiscontinueRx = (rxId: number, drugName: string) => {
-    setPendingDiscontinue({ id: rxId, name: drugName });
-  };
-
-  const confirmDiscontinueRx = async () => {
-    if (!pendingDiscontinue) return;
-    setDiscontinueLoading(true);
-    try {
-      const res = await fetch('/api/prescriptions', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prescriptionId: pendingDiscontinue.id,
-          action: 'DISCONTINUE',
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        addToast({
-          type: 'info',
-          title: 'Prescription Discontinued',
-          message: data.message,
-        });
-        loadPatientData();
-      }
-    } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: errorMessage(err) });
+      if (!data.success) throw new Error(data.error || 'Delete failed.');
+      addToast({ type: 'info', title: 'Prescription deleted', message: data.message });
+      const name = hardDelete.canonical_name;
+      setHardDelete(null);
+      await loadPatient();
+      await screen({ action: { kind: 'remove', drug: name } });
+    } catch (e) {
+      addToast({ type: 'error', title: 'Delete failed', message: errorMessage(e) });
     } finally {
-      setDiscontinueLoading(false);
-      setPendingDiscontinue(null);
+      setHardBusy(false);
+      setHardDelete(null);
     }
   };
 
-  const handleHardDeleteRx = (rxId: number, drugName: string) => {
-    setPendingHardDelete({ id: rxId, name: drugName });
-  };
-
-  const confirmHardDeleteRx = async () => {
-    if (!pendingHardDelete) return;
-    setHardDeleteLoading(true);
+  const saveDose = async (id: number) => {
+    if (!dose.trim()) return;
     try {
-      const res = await fetch(`/api/prescriptions?prescription_id=${pendingHardDelete.id}`, {
-        method: 'DELETE',
-      });
-      const data = await res.json();
-      if (data.success) {
-        addToast({
-          type: 'info',
-          title: 'Prescription Hard-Deleted',
-          message: data.message,
-        });
-        loadPatientData();
-      } else {
-        addToast({ type: 'error', title: 'Delete Failed', message: data.error });
-      }
-    } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: errorMessage(err) });
-    } finally {
-      setHardDeleteLoading(false);
-      setPendingHardDelete(null);
+      await api.updateDosage(id, dose.trim());
+      addToast({ type: 'success', title: 'Dosage updated', message: 'The prescription row was updated in PostgreSQL.' });
+      setEditingRx(null);
+      await loadPatient();
+    } catch (e) {
+      addToast({ type: 'error', title: 'Update failed', message: errorMessage(e) });
     }
   };
 
-  const openEditPatient = () => {
-    if (!patient) return;
-    setEditFullName(patient.full_name);
-    setEditGender(patient.gender);
-    setEditDateOfBirth(patient.date_of_birth);
-    setEditPrimaryCondition(patient.primary_condition || '');
-    setIsEditingPatient(true);
-  };
-
-  const saveEditPatient = async () => {
-    if (!patientId) return;
-    setEditPatientLoading(true);
+  const saveDemographics = async () => {
+    setSaving(true);
     try {
       const res = await fetch(`/api/patients/${patientId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName: editFullName,
-          gender: editGender,
-          dateOfBirth: editDateOfBirth,
-          primaryCondition: editPrimaryCondition,
-        }),
+        body: JSON.stringify(form),
       });
       const data = await res.json();
-      if (data.success) {
-        addToast({
-          type: 'success',
-          title: 'Patient Demographics Updated',
-          message: data.message,
-        });
-        setIsEditingPatient(false);
-        loadPatientData();
-      } else {
-        addToast({ type: 'error', title: 'Update Failed', message: data.error });
-      }
-    } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: errorMessage(err) });
+      if (!data.success) throw new Error(data.error || 'Update failed.');
+      addToast({ type: 'success', title: 'Patient updated', message: data.message });
+      setEditing(false);
+      await loadPatient();
+    } catch (e) {
+      addToast({ type: 'error', title: 'Update failed', message: errorMessage(e) });
     } finally {
-      setEditPatientLoading(false);
+      setSaving(false);
     }
   };
 
-  // Build Graph Nodes & Edges from active prescriptions + multi-hop candidates
-  const prescribedNames = useMemo(() => prescriptions.map((rx) => rx.canonical_name), [prescriptions]);
-  const hasPolypharmacy = prescriptions.length >= 2;
+  const disabledIds = useMemo(() => new Set(rx.map((r) => r.drug_id)), [rx]);
 
   if (loading) {
     return (
-      <div className="app-container" style={{ textAlign: 'center', padding: '64px 0' }}>
-        <div className="spinner" style={{ margin: '0 auto 16px' }} />
-        <div style={{ color: 'var(--text-muted)' }}>Retrieving patient regimen from PostgreSQL...</div>
+      <div className="app-container page">
+        <div className="skeleton" style={{ height: 34, width: 280, marginBottom: 14 }} />
+        <div className="skeleton" style={{ height: 520 }} />
       </div>
     );
   }
-
   if (error || !patient) {
     return (
-      <div className="app-container">
-        <div
-          className="card"
-          style={{
-            border: '1px solid var(--sev-major-border)',
-            background: 'var(--sev-major-bg)',
-            color: '#fca5a5',
-          }}
-        >
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: 8 }}>Unable to Load Patient</h2>
-          <p>{error || 'Patient profile not found.'}</p>
-          <div style={{ marginTop: 16 }}>
-            <Link href="/dashboard" className="btn btn-secondary btn-sm">
-              &larr; Back to Patient Cohort
-            </Link>
-          </div>
+      <div className="app-container page">
+        <div className="alert alert-error" role="alert">
+          <strong>This patient could not be opened.</strong> {error}
         </div>
+        <p style={{ marginTop: 14 }}><Link href="/dashboard" className="btn btn-secondary btn-sm"><ArrowLeft size={14} /> Back to patients</Link></p>
       </div>
     );
   }
 
-  return (
-    <div className="app-container">
-      {/* Navigation Breadcrumb */}
-      <div style={{ marginBottom: 16 }}>
-        <Link
-          href="/dashboard"
-          style={{
-            color: 'var(--text-muted)',
-            textDecoration: 'none',
-            fontSize: '0.85rem',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          &larr; Back to Patient Cohort
-        </Link>
-      </div>
+  const a = age(patient.date_of_birth);
+  const sum = assessment?.summary;
 
-      {/* Patient Header Card */}
-      <div
-        className="hero-banner"
-        style={{
-          marginBottom: 24,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 16,
-        }}
-      >
+  return (
+    <div className="app-container page">
+      <p className="crumb"><Link href="/dashboard"><ArrowLeft size={13} /> Patients</Link></p>
+
+      <header className="pt-head">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="badge badge-doctor">Patient profile #{patient.patient_id}</span>
-            <span className="badge badge-safe">Synthetic ground truth</span>
-          </div>
-          <h1 className="hero-title" style={{ marginTop: 8 }}>
-            {patient.full_name}
-          </h1>
-          <div
-            style={{
-              display: 'flex',
-              gap: 16,
-              color: 'var(--text-secondary)',
-              fontSize: '0.85rem',
-              marginTop: 6,
-              flexWrap: 'wrap',
+          <h1 className="pt-name">{patient.full_name}</h1>
+          <p className="pt-meta">
+            <span>MRN <span className="mono">{patient.mrn}</span></span>
+            {a != null && <span>{a} years, {patient.gender.toLowerCase()}</span>}
+            <span>{patient.primary_condition || 'No primary condition recorded'}</span>
+            <span className="badge badge-synthetic">Synthetic patient</span>
+          </p>
+        </div>
+        <div className="pt-actions">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              setForm({ fullName: patient.full_name, gender: patient.gender, dateOfBirth: patient.date_of_birth, primaryCondition: patient.primary_condition || '' });
+              setEditing((v) => !v);
             }}
           >
-            <div>MRN: <strong style={{ color: 'var(--accent-cyan)' }}>{patient.mrn}</strong></div>
-            <div>DOB: <strong>{patient.date_of_birth}</strong></div>
-            <div>Gender: <strong>{patient.gender}</strong></div>
-            <div>
-              Condition:{' '}
-              <strong style={{ color: 'var(--text-main)' }}>
-                {patient.primary_condition || 'Cardiovascular Polypharmacy'}
-              </strong>
-            </div>
-          </div>
-
-          {isEditingPatient && (
-            <div
-              style={{
-                marginTop: 14,
-                padding: 14,
-                borderRadius: 'var(--radius-md)',
-                background: 'rgba(0, 0, 0, 0.3)',
-                border: '1px solid var(--border-subtle)',
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: 10,
-                maxWidth: 520,
-              }}
-            >
-              <div style={{ gridColumn: '1 / -1' }}>
-                <label style={{ display: 'block', fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: 4 }}>
-                  Full Name
-                </label>
-                <input
-                  className="input-field"
-                  value={editFullName}
-                  onChange={(e) => setEditFullName(e.target.value)}
-                />
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: 4 }}>
-                  Gender
-                </label>
-                <select className="input-field" value={editGender} onChange={(e) => setEditGender(e.target.value)}>
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: 4 }}>
-                  Date of Birth
-                </label>
-                <input
-                  type="date"
-                  className="input-field"
-                  value={editDateOfBirth}
-                  onChange={(e) => setEditDateOfBirth(e.target.value)}
-                />
-              </div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <label style={{ display: 'block', fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: 4 }}>
-                  Primary Condition
-                </label>
-                <input
-                  className="input-field"
-                  value={editPrimaryCondition}
-                  onChange={(e) => setEditPrimaryCondition(e.target.value)}
-                  placeholder="e.g. Atrial Fibrillation"
-                />
-              </div>
-              <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, marginTop: 2 }}>
-                <button
-                  onClick={saveEditPatient}
-                  disabled={editPatientLoading}
-                  className="btn btn-primary btn-sm"
-                >
-                  {editPatientLoading ? 'Saving…' : 'Save (UPDATE SQL)'}
-                </button>
-                <button
-                  onClick={() => setIsEditingPatient(false)}
-                  disabled={editPatientLoading}
-                  className="btn btn-secondary btn-sm"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', gap: 10 }}>
-          {!isEditingPatient && (
-            <button
-              onClick={openEditPatient}
-              className="btn btn-secondary"
-              style={{ padding: '10px 16px' }}
-              title="Edit demographics — runs UPDATE patients SET ... in PostgreSQL"
-            >
-              ✎ Edit Patient
-            </button>
-          )}
-          <button
-            onClick={() => setIsAddRxModalOpen(true)}
-            className="btn btn-primary"
-            style={{ padding: '10px 18px', fontWeight: 700 }}
-          >
-            + Order Medication Regimen
+            <Pencil size={13} /> Edit patient
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Active Regimen List Card */}
-      <div className="card" style={{ marginBottom: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <div>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-main)' }}>
-              Active Prescriptions ({prescriptions.length})
-            </h2>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: 2 }}>
-              Relational prescriptions table records for patient #{patient.patient_id}. Click dosage to edit live.
-            </p>
+      {editing && (
+        <div className="panel edit-panel">
+          <div className="edit-grid">
+            <div><label className="form-label" htmlFor="e-name">Full name</label><input id="e-name" className="form-input" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></div>
+            <div><label className="form-label" htmlFor="e-gender">Gender</label>
+              <select id="e-gender" className="form-select" value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}><option>Male</option><option>Female</option><option>Other</option></select></div>
+            <div><label className="form-label" htmlFor="e-dob">Date of birth</label><input id="e-dob" type="date" className="form-input" value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} /></div>
+            <div><label className="form-label" htmlFor="e-cond">Primary condition</label><input id="e-cond" className="form-input" value={form.primaryCondition} onChange={(e) => setForm({ ...form, primaryCondition: e.target.value })} /></div>
           </div>
-          {!hasPolypharmacy && (
-            <span className="badge badge-moderate">Single Drug — Polypharmacy Requires &ge;2 Drugs</span>
-          )}
-        </div>
-
-        {prescriptions.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '32px 0', color: 'var(--text-muted)' }}>
-            No active prescriptions recorded for this patient. Click &quot;Order Medication Regimen&quot; above to prescribe.
+          <div className="row-actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={saveDemographics} disabled={saving}>{saving ? 'Saving' : 'Save changes'}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>Cancel</button>
           </div>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Rx ID</th>
-                  <th>Drug Name</th>
-                  <th>Therapeutic Class</th>
-                  <th>Dosage (Live Edit)</th>
-                  <th>Frequency</th>
-                  <th>Prescribed By</th>
-                  <th>Start Date</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {prescriptions.map((rx) => {
-                  const isEditing = editingRxId === rx.prescription_id;
-                  return (
-                    <tr key={rx.prescription_id}>
-                      <td style={{ fontFamily: 'monospace', color: 'var(--text-muted)' }}>
-                        #{rx.prescription_id}
-                      </td>
-                      <td style={{ fontWeight: 700, color: 'var(--text-main)' }}>
-                        {rx.canonical_name}
-                      </td>
-                      <td style={{ color: 'var(--text-secondary)' }}>
-                        {rx.therapeutic_class || '\u2014'}
-                      </td>
-                      <td>
-                        {isEditing ? (
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <input
-                              type="text"
-                              value={editDosageValue}
-                              onChange={(e) => setEditDosageValue(e.target.value)}
-                              className="input-field"
-                              style={{ width: 80, padding: '4px 8px', fontSize: '0.8rem' }}
-                              autoFocus
-                            />
-                            <button
-                              onClick={() => handleUpdateDosage(rx.prescription_id)}
-                              className="btn btn-primary btn-sm"
-                              style={{ padding: '2px 8px' }}
-                            >
-                              Save
-                            </button>
-                            <button
-                              onClick={() => setEditingRxId(null)}
-                              className="btn btn-secondary btn-sm"
-                              style={{ padding: '2px 6px' }}
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ) : (
-                          <span
-                            onClick={() => {
-                              setEditingRxId(rx.prescription_id);
-                              setEditDosageValue(rx.dosage);
-                            }}
-                            style={{
-                              cursor: 'pointer',
-                              borderBottom: '1px dashed var(--accent-cyan)',
-                              color: 'var(--accent-cyan)',
-                              fontWeight: 600,
-                            }}
-                            title="Click to update dosage via UPDATE SQL"
-                          >
-                            {rx.dosage} ✎
-                          </span>
-                        )}
-                      </td>
-                      <td>{rx.frequency}</td>
-                      <td style={{ fontFamily: 'monospace', color: 'var(--primary)' }}>
-                        {rx.prescribed_by}
-                      </td>
-                      <td>{rx.start_date}</td>
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <button
-                          onClick={() => handleDiscontinueRx(rx.prescription_id, rx.canonical_name)}
-                          className="btn btn-secondary btn-sm"
-                          style={{ padding: '4px 8px', fontSize: '0.75rem' }}
-                        >
-                          Discontinue
-                        </button>
-                        {currentUserRole === 'ADMIN' && (
-                          <button
-                            onClick={() => handleHardDeleteRx(rx.prescription_id, rx.canonical_name)}
-                            className="btn btn-sm"
-                            style={{
-                              padding: '4px 8px',
-                              fontSize: '0.75rem',
-                              marginLeft: 6,
-                              background: 'rgba(239, 68, 68, 0.12)',
-                              color: '#fca5a5',
-                              border: '1px solid rgba(239, 68, 68, 0.3)',
-                            }}
-                            title="Admin only: permanently removes the row (DELETE), unlike Discontinue which keeps it as history"
-                          >
-                            🗑️ Delete
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* Screening Trigger Controls */}
-        <div
-          style={{
-            marginTop: 20,
-            paddingTop: 16,
-            borderTop: '1px solid var(--border-subtle)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-          }}
-        >
-          <div style={{ flex: 1, minWidth: 280 }}>
-            <input
-              type="text"
-              placeholder="Clinical audit notes (e.g., Pre-operative polypharmacy evaluation)"
-              className="input-field"
-              value={assessmentNotes}
-              onChange={(e) => setAssessmentNotes(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: 6 }}>
-              Traversal depth
-            </label>
-            <div style={{ display: 'flex', gap: 4, background: 'var(--bg-input)', borderRadius: 'var(--radius-md)', padding: 3 }}>
-              {[1, 2, 3].map((depth) => (
-                <button
-                  key={depth}
-                  type="button"
-                  onClick={() => setMaxHopDepth(depth)}
-                  title={
-                    depth === 1
-                      ? 'Direct pairwise findings only — PostgreSQL, no Neo4j traversal'
-                      : `Direct findings + up to ${depth}-hop candidate pathways in Neo4j`
-                  }
-                  style={{
-                    padding: '6px 14px',
-                    borderRadius: 'var(--radius-sm)',
-                    border: 'none',
-                    background: maxHopDepth === depth ? 'var(--primary)' : 'transparent',
-                    color: maxHopDepth === depth ? '#fff' : 'var(--text-secondary)',
-                    fontWeight: 700,
-                    fontSize: '0.85rem',
-                    fontFamily: 'var(--font-mono)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {depth}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <button
-              onClick={handleRunScreening}
-              disabled={analyzing || !hasPolypharmacy}
-              className="btn btn-primary"
-              style={{ padding: '12px 24px', fontWeight: 700 }}
-            >
-              {analyzing ? 'Searching PostgreSQL and Neo4j...' : 'Run risk discovery'}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {screenError && (
-        <div className="alert alert-error" role="alert" style={{ marginBottom: 16 }}>
-          Screening failed: {screenError}
         </div>
       )}
 
-      <RiskView
-        prescribed={prescribedNames}
-        assessment={assessment}
-        maxHopDepth={assessment?.summary.max_hop_depth_searched ?? maxHopDepth}
-      />
+      {/* medicines rail */}
+      <section className="rail" aria-label="Active medicines">
+        <h2 className="sr-only">Active medicines</h2>
+        <ul className="chips">
+          {rx.map((r) => (
+            <li key={r.prescription_id} className="drug-chip" data-testid="drug-chip">
+              <span className="drug-chip-name">{r.canonical_name}</span>
+              <span className="drug-chip-dose">{r.dosage}</span>
+              <button type="button" className="drug-chip-x" aria-label={`Remove ${r.canonical_name}`} onClick={() => { setRemoveError(null); setRemoving(r); }}>
+                <X size={13} />
+              </button>
+            </li>
+          ))}
+          {rx.length === 0 && <li className="muted">No active medicines. Add one below to start screening.</li>}
+        </ul>
+      </section>
 
-      <AddPrescriptionModal
-        isOpen={isAddRxModalOpen}
-        patientId={Number(patientId)}
-        onClose={() => setIsAddRxModalOpen(false)}
-        onSuccess={() => {
-          addToast({
-            type: 'success',
-            title: 'Medication Prescribed',
-            message: `Recorded active medication order in PostgreSQL table "prescriptions".`,
-          });
-          loadPatientData();
-        }}
-      />
+      {/* what changed */}
+      {banner && (
+        <div className={`diff-banner diff-${banner.tone}`} role="status" data-testid="diff-banner" data-tour="diff">
+          <div>
+            <strong>{banner.text}</strong>
+            {banner.diff.added.length > 0 && (
+              <ul className="diff-list">
+                {banner.diff.added.slice(0, 4).map((f) => (
+                  <li key={f.key}>
+                    <SeverityPill severity={f.severity === 'Unknown' ? 'Unrated' : f.severity} size="sm" />
+                    <span>{f.title.replace(/ to /g, ' \u2192 ')}{f.kind === 'hypothesis' ? ` (hypothesis through ${f.viaEnzyme ?? 'an enzyme'})` : ''}</span>
+                  </li>
+                ))}
+                {banner.diff.added.length > 4 && <li className="muted">and {banner.diff.added.length - 4} more in the findings list</li>}
+              </ul>
+            )}
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBanner(null)} aria-label="Dismiss this message">Dismiss</button>
+        </div>
+      )}
+
+      {screenError && (
+        <div className="alert alert-error" role="alert" style={{ marginBottom: 14 }}>
+          <strong>The screening did not run.</strong> {screenError}{' '}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => screen().catch(() => undefined)}>Try again</button>
+        </div>
+      )}
+      {assessment?.notice && <div className="alert alert-info" role="status" style={{ marginBottom: 14 }}>{assessment.notice}</div>}
+
+      {/* the graph */}
+      {model && assessment ? (
+        <div className={`stage-wrap${screening ? ' busy' : ''}`}>
+          <HopGraph
+            model={model}
+            patientName={patient.full_name}
+            drugIds={rx.map((r) => r.drug_id)}
+            maxHopSearched={assessment.summary.max_hop_depth_searched}
+            graphStatus={assessment.graph_status}
+            pulseEdgeIds={pulse.ids}
+            pulseToken={pulse.token}
+            timings={assessment.timings}
+          />
+          {screening && <div className="stage-busy" role="status">Re-screening in PostgreSQL and Neo4j</div>}
+        </div>
+      ) : (
+        <div className="hopg-skeleton" role="status" aria-busy="true">
+          {screening ? 'Searching PostgreSQL for documented pairs, then Neo4j for hidden chains' : 'No screening yet'}
+        </div>
+      )}
+
+      {sum && (
+        <div className="kpis" aria-label="Screening summary">
+          <div className="kpi"><span className="kpi-label">Highest severity</span><span className="kpi-value">{sum.max_severity_found === 'None' ? <span className="kpi-none">None found</span> : <SeverityPill severity={sum.max_severity_found} />}</span></div>
+          <div className="kpi"><span className="kpi-label">Documented (PostgreSQL)</span><span className="kpi-value tabular">{sum.direct_interaction_count}</span></div>
+          <div className="kpi"><span className="kpi-label">Candidate pathways (Neo4j)</span><span className="kpi-value tabular">{sum.multi_hop_candidate_count}</span></div>
+          <div className="kpi"><span className="kpi-label">Saved as</span><span className="kpi-value tabular">{assessment?.assessment_id ? `#${assessment.assessment_id}` : 'not saved'}</span></div>
+          {assessment?.timings && (
+            <div className="kpi"><span className="kpi-label">Time spent</span><span className="kpi-value tabular">{assessment.timings.totalMs} ms</span></div>
+          )}
+        </div>
+      )}
+
+      <section className="split-row">
+        <div className="panel" data-tour="add-med">
+          <h2 className="h-sm">Add or change a medicine</h2>
+          <p className="muted small">Adding a medicine saves a prescription in PostgreSQL, then screens again and shows what changed.</p>
+          <AddMedication disabledIds={disabledIds} onAdd={onAdd} />
+          <div className="rerun">
+            <input className="form-input" placeholder="Note for the audit log (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Note for the audit log" maxLength={200} />
+            <button type="button" className="btn btn-secondary" onClick={() => screen().catch(() => undefined)} disabled={screening || rx.length < 2}>
+              {screening ? 'Searching PostgreSQL and Neo4j' : 'Run risk discovery'}
+            </button>
+          </div>
+          {rx.length < 2 && <p className="muted small" style={{ marginTop: 8 }}>A screening needs at least two active medicines.</p>}
+        </div>
+
+        <div className="panel">
+          <h2 className="h-sm">Prescriptions ({rx.length})</h2>
+          <div className="table-responsive">
+            <table className="table">
+              <thead>
+                <tr><th>Medicine</th><th>Class</th><th>Dosage</th><th>Frequency</th><th className="right">Actions</th></tr>
+              </thead>
+              <tbody>
+                {rx.map((r) => (
+                  <tr key={r.prescription_id}>
+                    <td><strong>{r.canonical_name}</strong><div className="muted small">#{r.prescription_id}, {r.prescribed_by}</div></td>
+                    <td className="muted">{r.therapeutic_class || 'None'}</td>
+                    <td>
+                      {editingRx === r.prescription_id ? (
+                        <span className="inline-edit">
+                          <input className="form-input" value={dose} onChange={(e) => setDose(e.target.value)} aria-label={`Dosage for ${r.canonical_name}`} autoFocus />
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => saveDose(r.prescription_id)}>Save</button>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingRx(null)}>Cancel</button>
+                        </span>
+                      ) : (
+                        <button type="button" className="link-btn" onClick={() => { setEditingRx(r.prescription_id); setDose(r.dosage); }} aria-label={`Edit dosage of ${r.canonical_name}`}>
+                          {r.dosage} <Pencil size={11} aria-hidden="true" />
+                        </button>
+                      )}
+                    </td>
+                    <td className="muted">{r.frequency}</td>
+                    <td className="right">
+                      {role === 'ADMIN' && <button type="button" className="btn btn-danger btn-sm" onClick={() => setHardDelete(r)}>Delete row</button>}
+                    </td>
+                  </tr>
+                ))}
+                {rx.length === 0 && <tr><td colSpan={5} className="muted">No active prescriptions.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {assessment && <p className="disclaimer">{assessment.scientific_disclaimer}</p>}
 
       <ConfirmDialog
-        isOpen={!!pendingDiscontinue}
-        title="Discontinue prescription"
-        message={
-          pendingDiscontinue
-            ? `This marks "${pendingDiscontinue.name}" as discontinued in PostgreSQL. The patient's active medication count and future screenings will no longer include it.`
-            : ''
-        }
-        confirmText="Discontinue"
+        isOpen={!!removing}
+        title={`Remove ${removing?.canonical_name ?? 'medicine'}?`}
+        message={`${removing?.canonical_name ?? 'This medicine'} will no longer count as an active medicine for ${patient.full_name}. The patient is screened again and the graph shows which pathways disappear.${removeError ? ` ${removeError}` : ''}`}
+        confirmText="Remove medicine"
         destructive
-        loading={discontinueLoading}
-        onConfirm={confirmDiscontinueRx}
-        onCancel={() => setPendingDiscontinue(null)}
+        loading={removeBusy}
+        onConfirm={confirmRemove}
+        onCancel={() => setRemoving(null)}
       />
-
       <ConfirmDialog
-        isOpen={!!pendingHardDelete}
-        title="Permanently delete prescription"
-        message={
-          pendingHardDelete
-            ? `This runs a hard DELETE on "${pendingHardDelete.name}" — the row is gone from PostgreSQL entirely, unlike Discontinue which keeps it as history. Type DELETE to confirm.`
-            : ''
-        }
+        isOpen={!!hardDelete}
+        title="Permanently delete prescription row"
+        message={hardDelete ? `This runs a hard DELETE on "${hardDelete.canonical_name}": the row is gone from PostgreSQL, unlike removing a medicine which can keep history. Type DELETE to confirm.` : ''}
         confirmText="Delete permanently"
         confirmKeyword="DELETE"
         destructive
-        loading={hardDeleteLoading}
-        onConfirm={confirmHardDeleteRx}
-        onCancel={() => setPendingHardDelete(null)}
+        loading={hardBusy}
+        onConfirm={confirmHardDelete}
+        onCancel={() => setHardDelete(null)}
       />
     </div>
   );
