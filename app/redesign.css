@@ -243,3 +243,5 @@ button.tile:hover:not(:disabled) { border-color: rgba(222, 183, 128, 0.5); }
   .dg-drugs { min-height: 228px; }
   .dg-hidden, .dg-dist { min-height: 200px; }
 }
+.dg-name a { color: var(--ice); }
+.dg-name a:hover { color: var(--gold); }

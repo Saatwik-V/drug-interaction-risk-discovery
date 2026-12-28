@@ -291,7 +291,7 @@ function Dashboard() {
               <div className="skeleton" style={{ height: 90, marginTop: 12 }} />
             ) : focus ? (
               <>
-                <p className="dg-name">{focus.full_name}</p>
+                <p className="dg-name"><Link href={`/patients/${focus.patient_id}`} className="no-underline">{focus.full_name}</Link></p>
                 <p className="muted">{focus.primary_condition}</p>
                 <p className="dg-count">
                   <strong className="tabular">{riskOf(focus)!.hidden}</strong> chains through other drugs, more than anyone else in this list
