@@ -218,3 +218,15 @@ button.tile:hover:not(:disabled) { border-color: rgba(222, 183, 128, 0.5); }
   .dash-tools .segtabs-btn { flex: 1 1 40%; min-height: 36px; }
   .dash-tools .segtabs-btn.on { background: var(--gold); color: #120d07; border-radius: 999px; }
 }
+
+/* ---------------- database lab ---------------- */
+.studio-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 24px; scrollbar-width: thin; }
+.studio-tab { flex: 1 0 150px; display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 650 0.85rem var(--font-sans); cursor: pointer; }
+.studio-tab small { font: 400 0.7rem var(--font-mono); color: var(--mist); }
+.studio-tab:hover { color: var(--ice); border-color: var(--border-medium); }
+.studio-tab[aria-pressed='true'] { color: var(--ice); border-color: var(--gold); background: rgba(222, 183, 128, 0.1); }
+
+/* ---------------- history, explore, admin: same header rhythm ---------------- */
+.page-head h1 { font-size: clamp(2rem, 3.6vw, 2.6rem); }
+.page.app-container, .app-container.page { padding-top: 24px; }
+.app-container.pt-page { padding-top: 14px; }

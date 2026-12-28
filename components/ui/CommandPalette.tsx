@@ -97,7 +97,7 @@ export default function CommandPalette({ role }: CommandPaletteProps) {
       },
       {
         id: 'dbms-studio',
-        label: 'DBMS Operations Studio',
+        label: 'Database lab',
         hint: 'Constraints, triggers, procedures, DCL',
         icon: <Terminal size={16} />,
         action: () => router.push('/dbms-studio'),
