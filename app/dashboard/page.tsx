@@ -200,7 +200,7 @@ function Dashboard() {
               size="xl"
               tone="gold"
               value={alerts === null ? null : hiddenTotal}
-              label={alerts === null ? 'Counting' : `across ${patients.length} patients`}
+              label={alerts === null ? 'Counting' : screened === patients.length ? `across ${patients.length} patients` : `across the ${screened} screened of ${patients.length} patients`}
               hint={alerts === null ? undefined : summary.longest ? `The longest runs through ${summary.longest - 1} other ${summary.longest - 1 === 1 ? 'drug' : 'drugs'} (${summary.longest} hops).` : 'None found in the saved screenings.'}
             />
           </Tile>
