@@ -28,7 +28,8 @@ export default function GuidesPage() {
       .then((d) => {
         if (!isMounted) return;
         if (d.success) {
-          setHtml(d.html);
+          // Wide tables scroll sideways, so they must be reachable by keyboard.
+          setHtml(String(d.html).replace(/<(table|pre)/g, '<$1 tabindex="0"'));
           setSourcePath(d.sourcePath);
         } else {
           setError(d.error || 'Failed to load guide.');

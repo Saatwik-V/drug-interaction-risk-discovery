@@ -694,6 +694,7 @@ export default function DbmsStudioPage() {
                 </label>
                 <select
                   className="input-field"
+                  aria-label="Referenced master drug"
                   value={restrictDrugId}
                   onChange={(e) => setRestrictDrugId(Number(e.target.value))}
                 >
@@ -1279,7 +1280,8 @@ EXECUTE FUNCTION fn_prescription_stamp_end_date();`}
                     <input
                       type="text"
                       className="input-field"
-                      value={procedurePatientName}
+                      aria-label="Patient to screen"
+                  value={procedurePatientName}
                       onChange={(e) => setProcedurePatientName(e.target.value)}
                       placeholder="e.g. Robert Vance"
                       style={{ flex: 1 }}
@@ -1559,6 +1561,7 @@ EXECUTE FUNCTION fn_prescription_stamp_end_date();`}
               Select Table:
             </label>
             <select
+              aria-label="Table"
               className="input-field"
               style={{ maxWidth: 280 }}
               value={selectedTable}

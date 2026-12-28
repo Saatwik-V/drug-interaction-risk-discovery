@@ -53,8 +53,6 @@ section[id], .beat { scroll-margin-top: var(--nav-h); }
 
 .beat { min-height: 82svh; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 40px 0; }
 .beat:first-child { min-height: calc(100svh - var(--nav-h) - 36px); }
-.beat:not(:first-child) { opacity: 0.32; transition: opacity var(--t-reveal) var(--ease); }
-.beat.on:not(:first-child), .beat:focus-within { opacity: 1; }
 .beat h1 { font-size: clamp(2.3rem, 4.4vw, 3.7rem); margin: 0 0 18px; max-width: 14ch; }
 .beat h2 { font-size: clamp(1.8rem, 3vw, 2.4rem); margin: 0 0 14px; }
 .beat p { max-width: 46ch; font-size: 1.04rem; }
