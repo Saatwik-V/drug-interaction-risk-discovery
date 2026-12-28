@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-27T23:58:08.154Z",
-  "node": "v22.23.5",
+  "recordedAt": "2026-12-28T18:48:35.949Z",
+  "node": "v24.10.0",
   "note": "Recorded from one run of every suite on the developer machine and CI-equivalent stack. These are facts about the repository at that time, not a live test run. Re-run `npm run quality:record` after changing code or data.",
   "dataset": {
     "drugs": 343,
@@ -30,9 +30,9 @@
       "label": "Unit tests",
       "command": "npm run test:unit",
       "status": "pass",
-      "passed": 186,
+      "passed": 228,
       "failed": 0,
-      "total": 186
+      "total": 228
     },
     {
       "id": "python",
@@ -84,18 +84,18 @@
       "label": "Public demo tests",
       "command": "npm run test:demo",
       "status": "pass",
-      "passed": 49,
+      "passed": 51,
       "failed": 0,
-      "total": 49
+      "total": 51
     },
     {
       "id": "v2",
       "label": "v2 API and data tests",
       "command": "npm run test:v2",
       "status": "pass",
-      "passed": 112,
+      "passed": 121,
       "failed": 0,
-      "total": 112
+      "total": 121
     },
     {
       "id": "legacy",
@@ -120,9 +120,9 @@
       "label": "Browser end-to-end tests",
       "command": "npm run test:e2e",
       "status": "pass",
-      "passed": 8,
+      "passed": 40,
       "failed": 0,
-      "total": 8
+      "total": 40
     }
   ]
 }

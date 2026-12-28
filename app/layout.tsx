@@ -4,12 +4,12 @@ import './legacy.css';
 import './globals.css';
 import './ui.css';
 import './shell.css';
+import './redesign.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import { ToastProvider } from '@/components/ui/Toast';
 import DemoBanner from '@/components/DemoBanner';
 import TourOverlay from '@/components/TourOverlay';
-import Ambient from '@/components/ui/Ambient';
 import { cookies } from 'next/headers';
 import { SESSION_COOKIE_NAME, verifySessionToken } from '@/lib/auth/jwt';
 
@@ -52,7 +52,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" data-scroll-behavior="smooth" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
       <body>
         <ToastProvider>
-          <Ambient />
           <a href="#main" className="skip-link">Skip to content</a>
           <DemoBanner />
           <Navbar session={session} />

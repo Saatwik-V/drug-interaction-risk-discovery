@@ -9,7 +9,6 @@
 /* Inter and JetBrains Mono come from npm (@fontsource-variable/*), imported
    in app/layout.tsx and bundled at build time: no request to Google. */
 
-
 /* CSS Reset */
 *, *::before, *::after {
   box-sizing: border-box;
@@ -53,38 +52,6 @@ h4 { font-size: 1.05rem; }
    card on a page. The top rule runs violet-to-cyan — PostgreSQL to Neo4j —
    the same device as the page glow, so it reads as one deliberate idea
    rather than decoration. Used once per page, never on ordinary cards. */
-.hero-banner {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(165deg, rgba(17, 24, 39, 0.96) 0%, rgba(13, 19, 33, 0.92) 100%);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  padding: 30px 32px;
-  box-shadow: var(--shadow-lg);
-}
-
-.hero-banner::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, #7c6cf5 0%, #2dd4e8 100%);
-}
-
-.hero-title {
-  font-size: 2.35rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
-  color: var(--text-main);
-}
-
-@media (max-width: 768px) {
-  .hero-banner { padding: 24px 20px; }
-  .hero-title { font-size: 1.75rem; }
-}
 
 p {
   color: var(--text-secondary);
@@ -115,15 +82,6 @@ a:hover {
 .card:hover {
   border-color: var(--border-medium);
   box-shadow: var(--shadow-lg);
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 /* Badges */
@@ -262,7 +220,7 @@ a:hover {
   margin-bottom: 6px;
 }
 
-.form-input, .form-select, .form-textarea, .input-field, select.input-field, input.input-field {
+.form-input, .form-select, .input-field, select.input-field, input.input-field {
   width: 100%;
   padding: 10px 14px;
   background: #0b1120;
@@ -275,7 +233,7 @@ a:hover {
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
-.form-input:focus, .form-select:focus, .form-textarea:focus, .input-field:focus {
+.form-input:focus, .form-select:focus, .input-field:focus {
   outline: none;
   border-color: #6366f1;
   background: #0f172a;
@@ -286,11 +244,6 @@ select.input-field option, .form-select option {
   background: #0f172a;
   color: #f8fafc;
   padding: 8px 12px;
-}
-
-.form-textarea {
-  min-height: 80px;
-  resize: vertical;
 }
 
 /* Modern Tables */
@@ -350,28 +303,6 @@ select.input-field option, .form-select option {
   justify-content: space-between;
 }
 
-.navbar-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-weight: 700;
-  font-size: 1.125rem;
-  color: var(--text-main);
-}
-
-.brand-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-md);
-  background: linear-gradient(135deg, #6366f1 0%, #06b6d4 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  font-weight: 800;
-  box-shadow: 0 2px 10px rgba(99, 102, 241, 0.4);
-}
-
 .navbar-nav {
   display: flex;
   align-items: center;
@@ -396,12 +327,6 @@ select.input-field option, .form-select option {
 .nav-link.active {
   color: #818cf8;
   font-weight: 600;
-}
-
-.navbar-user {
-  display: flex;
-  align-items: center;
-  gap: 14px;
 }
 
 /* Stat Metric Grid */
@@ -456,96 +381,8 @@ select.input-field option, .form-select option {
 }
 
 /* Multi-Hop Pathway Component */
-.pathway-container {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.pathway-card {
-  background: rgba(15, 23, 42, 0.6);
-  border: 1px solid rgba(99, 102, 241, 0.2);
-  border-radius: var(--radius-md);
-  padding: 16px;
-  transition: all var(--transition-fast);
-}
-
-.pathway-card:hover {
-  border-color: rgba(99, 102, 241, 0.45);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.15);
-}
-
-.pathway-chain {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 12px 0;
-}
-
-.pathway-node {
-  padding: 6px 14px;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-  font-size: 0.875rem;
-  font-family: var(--font-mono);
-  background: #1e293b;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #e2e8f0;
-}
-
-.pathway-node.endpoint {
-  background: rgba(99, 102, 241, 0.2);
-  border-color: rgba(99, 102, 241, 0.5);
-  color: #a5b4fc;
-}
-
-.pathway-node.bridge {
-  background: rgba(6, 182, 212, 0.18);
-  border-color: rgba(6, 182, 212, 0.4);
-  color: #67e8f9;
-}
-
-.pathway-edge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-muted);
-  font-size: 0.775rem;
-  font-weight: 600;
-}
-
-.pathway-edge-arrow {
-  color: #818cf8;
-  font-weight: 800;
-  font-size: 1.1rem;
-}
 
 /* Disclaimer Banner */
-.disclaimer-banner {
-  background: rgba(245, 158, 11, 0.08);
-  border: 1px solid rgba(245, 158, 11, 0.25);
-  border-left: 4px solid var(--sev-moderate);
-  border-radius: var(--radius-md);
-  padding: 14px 18px;
-  margin-bottom: 24px;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.disclaimer-icon {
-  color: var(--sev-moderate);
-  font-size: 1.25rem;
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
-.disclaimer-text {
-  font-size: 0.85rem;
-  color: #fde68a;
-  line-height: 1.5;
-}
 
 /* Loading Spinner */
 .spinner {
@@ -570,12 +407,6 @@ select.input-field option, .form-select option {
   text-align: center;
   padding: 48px 24px;
   color: var(--text-muted);
-}
-
-.empty-state-icon {
-  font-size: 2.5rem;
-  margin-bottom: 12px;
-  opacity: 0.6;
 }
 
 /* Alert Boxes */
@@ -603,10 +434,6 @@ select.input-field option, .form-select option {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
-}
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -977,10 +804,7 @@ select.input-field option, .form-select option {
   .stat-grid {
     grid-template-columns: 1fr;
   }
-  .pathway-chain {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+  
 }
 
 /* ==============================================================================
@@ -988,12 +812,7 @@ select.input-field option, .form-select option {
    Tokens above are the single source of truth; everything below uses them.
    ============================================================================== */
 .mono { font-family: var(--font-mono); }
-.grad-text {
-  background: linear-gradient(90deg, #818cf8 0%, #22d3ee 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
+
 .btn-lg { padding: 13px 22px; font-size: 0.95rem; }
 
 /* Keyboard focus: one visible ring everywhere */
@@ -1018,10 +837,10 @@ select.input-field option, .form-select option {
 /* Two-column page layouts that stack on narrow screens */
 .split { display: grid; gap: 24px; align-items: start; }
 .split > * { min-width: 0; }
-.split-admin { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.1fr); gap: 28px; }
+
 .split-alerts { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr); }
 @media (max-width: 900px) {
-  .split-admin, .split-alerts { grid-template-columns: minmax(0, 1fr); }
+  .split-alerts { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- Public demo (DEMO_MODE=true) ---- */

@@ -28,7 +28,8 @@ export default function GuidesPage() {
       .then((d) => {
         if (!isMounted) return;
         if (d.success) {
-          setHtml(d.html);
+          // Wide tables scroll sideways, so they must be reachable by keyboard.
+          setHtml(String(d.html).replace(/<(table|pre)/g, '<$1 tabindex="0"'));
           setSourcePath(d.sourcePath);
         } else {
           setError(d.error || 'Failed to load guide.');
@@ -43,15 +44,11 @@ export default function GuidesPage() {
 
   return (
     <div className="app-container page">
-      <div className="hero-banner" style={{ marginBottom: 24 }}>
-        <span className="badge badge-doctor" style={{ marginBottom: 8, display: 'inline-block' }}>
-          Reference documentation
-        </span>
-        <h1 className="hero-title">Viva Demonstration Guides</h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', marginTop: 6, maxWidth: 620 }}>
-          The same rubric walkthrough you&apos;d otherwise read from a Markdown file in an editor —
-          rendered here so it&apos;s one tab away during a live demo, not a context switch.
-        </p>
+      <div className="page-head">
+        <div>
+          <h1>Viva demo guides</h1>
+          <p>The rubric walkthrough, readable beside the app during a demonstration.</p>
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>

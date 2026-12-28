@@ -413,7 +413,7 @@ RETURN path;
 * **🎯 WHAT WILL APPEAR ON SCREEN:** A clean, focused 3-node path showing:
   `Warfarin` $\longleftrightarrow$ `Amiodarone (Bridge)` $\longleftrightarrow$ `Simvastatin`
 * **🗣️ WHAT TO SAY TO EXAMINER:**  
-  *“This is our core discovery: Warfarin and Simvastatin have no documented direct pairwise interaction in traditional tables, but Neo4j’s 2-hop traversal instantly identifies Amiodarone as the shared metabolic clearance bridge!”*
+  *“A pair table rates Warfarin with Simvastatin only Minor. The 2-hop traversal shows that both have Major records with Amiodarone: a candidate for review.”*
 
 #### C. NoSQL CREATE (C)
 ```cypher

@@ -288,6 +288,7 @@ test.describe('v2: the guided tour', () => {
 
     // not offered again, but the Guide button re-opens it
     await page.goto('/system');
+    await page.getByRole('button', { name: 'Menu' }).click();
     await page.getByTestId('guide-btn').click();
     await expect(page.getByTestId('tour')).toBeVisible();
     await page.getByTestId('tour-skip').click();

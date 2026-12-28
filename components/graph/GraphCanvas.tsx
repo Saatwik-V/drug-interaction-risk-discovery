@@ -14,6 +14,7 @@ interface Props {
   selected?: Selection;
   highlight?: { nodes: string[]; edges: string[] } | null;
   classFocus?: string | null;
+  flow?: { nodeIds: string[]; edgeIds: string[] } | null;
   ariaLabel: string;
   description?: string;
   className?: string;
@@ -67,10 +68,14 @@ const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCanvas(pr
       if (r.width > 0 && r.height > 0) engine.resize(r.width, r.height);
     });
     ro.observe(w);
+    const io = new IntersectionObserver(([entry]) => engine.setOnScreen(entry.isIntersecting));
+    io.observe(w);
+    engine.setFlow(latest.current.flow ?? null);
     engine.setData(latest.current.nodes, latest.current.edges);
     latest.current.onReady?.(engine);
     return () => {
       ro.disconnect();
+      io.disconnect();
       engine.destroy();
       engineRef.current = null;
     };
@@ -89,6 +94,10 @@ const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCanvas(pr
   useEffect(() => {
     engineRef.current?.setHighlight(props.highlight ?? null);
   }, [props.highlight]);
+
+  useEffect(() => {
+    engineRef.current?.setFlow(props.flow ?? null);
+  }, [props.flow]);
 
   useEffect(() => {
     engineRef.current?.setClassFocus(props.classFocus ?? null);

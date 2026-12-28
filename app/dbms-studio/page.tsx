@@ -635,63 +635,18 @@ export default function DbmsStudioPage() {
 
   return (
     <div className="app-container page studio-page">
-      {/* Header Banner */}
-      <div className="hero-banner" style={{ marginBottom: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 20 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span
-                style={{
-                  background: 'rgba(124, 108, 245, 0.18)',
-                  color: '#a79af7',
-                  padding: '4px 10px',
-                  borderRadius: 6,
-                  fontWeight: 700,
-                  fontSize: '0.78rem',
-                  letterSpacing: '0.02em',
-                }}
-              >
-                PES University · DBMS Level 3 · 50 marks
-              </span>
-              <span className="status-dot">
-                <span className="status-dot-indicator healthy pulse" />
-                100% live database ground truth
-              </span>
-            </div>
-            <h1 className="hero-title" style={{ marginTop: 10 }}>
-              DBMS Operations &amp; Evaluation Studio
-            </h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', marginTop: 6, maxWidth: 560 }}>
-              Every evaluated relational and graph-database capability, triggerable live from this interface —
-              the same actions are also reachable from the regular clinical screens, not just here.
-            </p>
-          </div>
-          <div
-            style={{
-              textAlign: 'right',
-              padding: '12px 18px',
-              borderRadius: 8,
-              background: 'rgba(0, 0, 0, 0.3)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-            }}
-          >
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Running against</div>
-            <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>
-              <a href="/status">PostgreSQL and Neo4j status</a>
-            </div>
-          </div>
+      <div className="page-head">
+        <div>
+          <h1>Database lab</h1>
+          <p>
+            Run each database feature against the live PostgreSQL and Neo4j: constraints, triggers, the stored procedure, advanced SQL, schema,
+            roles and graph edits. Built for PES University DBMS Level 3. <a href="/status">Database status</a>
+          </p>
         </div>
       </div>
 
       {/* 6 Rubric Modules Tabs */}
-      <div className="studio-tabs"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(7, 1fr)',
-          gap: 8,
-          marginBottom: 24,
-        }}
-      >
+      <div className="studio-tabs" role="group" aria-label="Database features">
         {[
           { key: 'constraints', label: '1. Constraints Lab', badge: 'RESTRICT / CASCADE' },
           { key: 'triggers', label: '2. Triggers & Audits', badge: 'BEFORE / AFTER' },
@@ -703,31 +658,9 @@ export default function DbmsStudioPage() {
         ].map((tab) => {
           const isActive = activeTab === tab.key;
           return (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key as any)}
-              style={{
-                padding: '12px 14px',
-                borderRadius: 8,
-                border: isActive ? '1px solid #6366f1' : '1px solid rgba(255, 255, 255, 0.08)',
-                background: isActive ? 'rgba(99, 102, 241, 0.16)' : 'rgba(15, 23, 42, 0.6)',
-                color: isActive ? '#f8fafc' : '#94a3b8',
-                textAlign: 'left',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              <div style={{ fontSize: '0.85rem', fontWeight: 700 }}>{tab.label}</div>
-              <div
-                style={{
-                  fontSize: '0.7rem',
-                  fontFamily: 'monospace',
-                  color: isActive ? '#a5b4fc' : '#64748b',
-                  marginTop: 4,
-                }}
-              >
-                {tab.badge}
-              </div>
+            <button key={tab.key} type="button" className="studio-tab" aria-pressed={isActive} onClick={() => setActiveTab(tab.key as any)}>
+              <span>{tab.label}</span>
+              <small>{tab.badge}</small>
             </button>
           );
         })}
@@ -761,6 +694,7 @@ export default function DbmsStudioPage() {
                 </label>
                 <select
                   className="input-field"
+                  aria-label="Referenced master drug"
                   value={restrictDrugId}
                   onChange={(e) => setRestrictDrugId(Number(e.target.value))}
                 >
@@ -1346,7 +1280,8 @@ EXECUTE FUNCTION fn_prescription_stamp_end_date();`}
                     <input
                       type="text"
                       className="input-field"
-                      value={procedurePatientName}
+                      aria-label="Patient to screen"
+                  value={procedurePatientName}
                       onChange={(e) => setProcedurePatientName(e.target.value)}
                       placeholder="e.g. Robert Vance"
                       style={{ flex: 1 }}
@@ -1626,6 +1561,7 @@ EXECUTE FUNCTION fn_prescription_stamp_end_date();`}
               Select Table:
             </label>
             <select
+              aria-label="Table"
               className="input-field"
               style={{ maxWidth: 280 }}
               value={selectedTable}

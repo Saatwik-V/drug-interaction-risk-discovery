@@ -9,11 +9,11 @@ Most interaction checkers compare two drugs at a time. RxGraph does that too (a 
 searches for **chains** of up to three links: drug A interacts with drug B, and drug B interacts with drug C, so A and C
 are connected through B even though nobody recorded an A-C interaction.
 
-Example from the demo data (`database/neo4j/02_import.cypher`):
+Example from the demo data (patient Leilani Okoro):
 
 ```text
-warfarin --(Major)-- amiodarone --(Major)-- simvastatin
-   '------------ no recorded warfarin/simvastatin pair ------------'
+hydrochlorothiazide --(Moderate)-- ibuprofen --(Moderate)-- losartan
+        '------------ no recorded hydrochlorothiazide/losartan pair ------------'
 ```
 
 A chain is a **candidate pathway**, a hypothesis for a clinician to review. It is never presented as a proven interaction.

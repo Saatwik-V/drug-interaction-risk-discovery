@@ -18,7 +18,7 @@ export default function Stat({ value, label, hint, size = 'md', tone = 'ice', te
   const { ref, shown } = useCountUp(value);
   return (
     <div className={`stat stat-${size} stat-${tone}`}>
-      <span className="stat-n" ref={ref as React.RefObject<HTMLSpanElement>} data-testid={testId} aria-label={value === null ? undefined : String(value)}>
+      <span className="stat-n" ref={ref as React.RefObject<HTMLSpanElement>} data-testid={testId} role={value === null ? undefined : 'img'} aria-label={value === null ? undefined : String(value)}>
         <span aria-hidden={value === null ? undefined : 'true'}>{shown === null ? '\u2026' : shown}</span>
       </span>
       <span className="stat-label">{label}</span>

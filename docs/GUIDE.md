@@ -34,12 +34,12 @@ The average patient over the age of 65 takes between **5 and 9 concurrent medica
 
 ```
  Warfarin ───(Major)─── Amiodarone ───(Major)─── Simvastatin
-    └───────────  no direct edge in the demo graph  ───────────┘
+    └───────────────  direct record: Minor only  ──────────────┘
 ```
 
 ### Example
 1. **Regimen:** a synthetic cardiac patient takes warfarin, amiodarone and simvastatin.
-2. **Pairwise view:** the demo data holds edges for warfarin–amiodarone and amiodarone–simvastatin, but none for warfarin–simvastatin.
+2. **Pairwise view:** the demo data rates warfarin–amiodarone and amiodarone–simvastatin Major, and warfarin–simvastatin only Minor. (For a pair with no record at all, use hydrochlorothiazide–losartan, joined by ibuprofen, on patient Leilani Okoro.)
 3. **Graph view:** a 2-hop traversal returns amiodarone as the shared intermediate, with the severity and mechanism category of each edge.
 4. **Interpretation:** the path is a candidate for clinical review. Enzymes are not modelled as graph nodes, and a path does not by itself establish an interaction between its end points.
 
