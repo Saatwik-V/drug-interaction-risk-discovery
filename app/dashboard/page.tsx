@@ -87,6 +87,9 @@ function Dashboard() {
   const [autoTotal, setAutoTotal] = useState(0);
   const [autoStopped, setAutoStopped] = useState(false);
   const autoStarted = useRef(false);
+  // The saved screenings as they were when background screening began: the list keeps this order until it finishes,
+  // so a card never moves from under the pointer.
+  const [heldAlerts, setHeldAlerts] = useState<AlertRow[] | null>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -123,6 +126,7 @@ function Dashboard() {
     if (todo.length === 0) return;
     /* eslint-disable react-hooks/set-state-in-effect -- starts the one-time background screening once the panel and saved screenings are known */
     setAutoTotal(todo.length);
+    setHeldAlerts(alerts);
     setWaiting(new Set(todo.map((p) => p.patient_id)));
     /* eslint-enable react-hooks/set-state-in-effect */
     void (async () => {
@@ -166,6 +170,14 @@ function Dashboard() {
   }, [alerts, patients]);
   const riskOf = useCallback((p: Patient): PatientRisk | undefined => p.risk ?? summary.byPatient.get(p.patient_id), [summary]);
 
+  // Released only by the visitor: the button under the overview, or any change of sort, filter or search.
+  const holding = heldAlerts !== null;
+  const orderOf = useMemo(() => {
+    if (!holding) return riskOf;
+    const held = riskFromAlerts(heldAlerts).byPatient;
+    return (p: Patient): PatientRisk | undefined => p.risk ?? held.get(p.patient_id);
+  }, [holding, heldAlerts, riskOf]);
+
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     let list = patients.filter((p) => !needle || p.full_name.toLowerCase().includes(needle) || p.mrn.toLowerCase().includes(needle) || (p.primary_condition ?? '').toLowerCase().includes(needle));
@@ -181,16 +193,16 @@ function Dashboard() {
       });
     }
     const score = (p: Patient) => {
-      const r = riskOf(p);
+      const r = orderOf(p);
       return r ? severityRank(r.maxSeverity) * 1000 + r.major * 20 + r.moderate * 4 + r.hidden : -1;
     };
     return [...list].sort((a, b) => {
       if (sort === 'name') return a.full_name.localeCompare(b.full_name);
       if (sort === 'meds') return (b.active_medication_count ?? 0) - (a.active_medication_count ?? 0);
-      if (sort === 'hidden') return (riskOf(b)?.hidden ?? -1) - (riskOf(a)?.hidden ?? -1);
+      if (sort === 'hidden') return (orderOf(b)?.hidden ?? -1) - (orderOf(a)?.hidden ?? -1);
       return score(b) - score(a);
     });
-  }, [patients, q, filter, sort, riskOf]);
+  }, [patients, q, filter, sort, riskOf, orderOf]);
 
   const screened = patients.filter((p) => riskOf(p)).length;
   const dist = useMemo(() => {
@@ -217,6 +229,7 @@ function Dashboard() {
 
   /** A bento tile narrows the list and takes the reader to it. */
   const show = (f: Filter, order: SortKey = 'risk') => {
+    setHeldAlerts(null);
     setFilter(f);
     setSort(order);
     setQ('');
@@ -257,16 +270,8 @@ function Dashboard() {
           <h1>Patients</h1>
           <p>
             {user ? `Signed in as ${user.fullName || user.username}. ` : ''}
-            {loading ? 'Loading the panel.' : `${patients.length} synthetic ${patients.length === 1 ? 'patient' : 'patients'}, ${screened} screened. Highest risk first.`}
+            {loading ? 'Loading the panel.' : `${patients.length} synthetic ${patients.length === 1 ? 'patient' : 'patients'}, ${screened} screened.${holding ? '' : ' Highest risk first.'}`}
           </p>
-          {waiting.size > 0 && (
-            <p className="small muted" role="status" data-testid="auto-screen">
-              Screening each patient for the first time: {autoTotal - waiting.size} of {autoTotal} done. The numbers below fill in as it goes.
-            </p>
-          )}
-          {autoStopped && waiting.size > 0 && (
-            <p className="small muted" role="status">Some patients could not be screened just now. Open a patient to screen them.</p>
-          )}
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}><Plus size={15} /> Add synthetic patient</button>
       </div>
@@ -347,7 +352,22 @@ function Dashboard() {
               </ul>
             )}
           </Tile>
-          <p className="dash-src small muted">From the latest saved screening of each patient, not from a new run.</p>
+          <div className="dash-src small muted">
+            {waiting.size === 0 && holding ? (
+              <p role="status">
+                Every patient is screened.{' '}
+                <button type="button" className="dg-resort" onClick={() => setHeldAlerts(null)}>Sort the list by risk</button>
+              </p>
+            ) : waiting.size === 0 ? (
+              <p>From the latest saved screening of each patient, not from a new run.</p>
+            ) : autoStopped ? (
+              <p role="status">Some patients could not be screened just now. Open a patient to screen them.</p>
+            ) : (
+              <p role="status" data-testid="auto-screen">
+                Screening each patient for the first time: {autoTotal - waiting.size} of {autoTotal} done. The list stays put while this runs.
+              </p>
+            )}
+          </div>
         </section>
       )}
 
@@ -369,14 +389,14 @@ function Dashboard() {
         <ControlGroup label="Search" className="search-group">
           <div className="search">
             <Search size={15} aria-hidden="true" />
-            <input type="search" placeholder="Name, MRN or condition" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search patients" />
+            <input type="search" placeholder="Name, MRN or condition" value={q} onChange={(e) => { setHeldAlerts(null); setQ(e.target.value); }} aria-label="Search patients" />
           </div>
         </ControlGroup>
         <ControlGroup label="Filter">
           <SegmentedTabs
             label="Filter patients"
             value={filter}
-            onChange={setFilter}
+            onChange={(f) => { setHeldAlerts(null); setFilter(f); }}
             options={[
               { value: 'all', label: 'All' },
               { value: 'major', label: 'Has Major' },
@@ -387,7 +407,7 @@ function Dashboard() {
           />
         </ControlGroup>
         <ControlGroup label="Sort by">
-          <select className="form-select" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort by">
+          <select className="form-select" value={sort} onChange={(e) => { setHeldAlerts(null); setSort(e.target.value as SortKey); }} aria-label="Sort by">
             <option value="risk">Highest risk</option>
             <option value="hidden">Most hidden pathways</option>
             <option value="meds">Most medicines</option>
@@ -396,7 +416,7 @@ function Dashboard() {
         </ControlGroup>
       </Tile>
 
-      {loading ? (
+      {loading || alerts === null ? (
         <div role="status" aria-label="Loading patients" className="pgrid">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton" style={{ height: 170 }} />)}</div>
       ) : rows.length === 0 ? (
         <Tile className="empty">

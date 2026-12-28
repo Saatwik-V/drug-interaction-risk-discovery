@@ -203,7 +203,14 @@ button.tile:hover:not(:disabled) { border-color: rgba(222, 183, 128, 0.5); }
 .dg-drugs .bars li { display: block; }
 .dg-drug { display: grid; grid-template-columns: minmax(90px, 150px) 1fr 34px; gap: 12px; align-items: center; width: 100%; padding: 3px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--ice); font: inherit; text-align: left; cursor: pointer; }
 .dg-drug:hover { background: rgba(154, 171, 189, 0.1); }
-.dash-grid .dash-src { grid-area: src; }
+.dash-grid .dash-src { grid-area: src; min-height: 2.9em; }
+.dg-resort { background: none; border: 0; padding: 0; font: inherit; font-weight: 650; color: var(--gold); text-decoration: underline; cursor: pointer; }
+/* tiles keep their height while figures arrive */
+.page-head p { min-height: 3.2em; }
+.dg-focus { min-height: 320px; }
+.dg-hidden { min-height: 190px; }
+.dg-dist { min-height: 190px; }
+.dg-drugs { min-height: 214px; }
 @media (max-width: 980px) { .dash-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'focus' 'hidden' 'dist' 'drugs' 'src'; } }
 
 .chooser-card.is-start { border-color: var(--gold); }
@@ -230,3 +237,9 @@ button.tile:hover:not(:disabled) { border-color: rgba(222, 183, 128, 0.5); }
 .app-container.pt-page { padding-top: 14px; }
 /* the graph caption must not run under the zoom buttons on a phone */
 @media (max-width: 640px) { .hopg-caption { max-width: calc(100% - 156px); border-radius: 12px; } }
+@media (max-width: 640px) {
+  .page-head p { min-height: 6.6em; }
+  .dg-focus { min-height: 284px; }
+  .dg-drugs { min-height: 228px; }
+  .dg-hidden, .dg-dist { min-height: 200px; }
+}
