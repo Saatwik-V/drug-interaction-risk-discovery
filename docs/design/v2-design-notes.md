@@ -26,7 +26,7 @@ Severity is never colour-only: line weight, marker shape and a text label carry 
 
 ## Type
 
-- Schibsted Grotesk (variable, self-hosted by `next/font/local`): everything, headlines at 600 with -0.02em tracking.
+- Newsreader (variable serif, weight about 340) for headlines, big numerals and card titles; Manrope (variable sans) for everything else. Both are self-hosted by `next/font/local` (OFL licences in `app/fonts/`), so there is no external font request and no layout shift.
 - JetBrains Mono (self-hosted): SQL, Cypher, ids and tabular numerals only. No mono "data labels".
 - Scale: 13 / 15 / 17 / 22 / 30 / 44. Body measure under 70 characters.
 
@@ -65,3 +65,11 @@ Alignment: left everywhere; centred text only in empty states.
 ## Principles
 
 1. Color is data. 2. Say what changed (diff banner, counts per hop, pairwise vs graph counter). 3. Hypotheses never look like facts. 4. No fake numbers: every figure comes from an API or is labelled as a curated demo subset. 5. Plain words; errors say what happened and what to do; no browser dialogs.
+
+## Visual language (portfolio family)
+
+- Palette tokens live in `app/globals.css`: ink `--bg #070a12`, teal `#1f6f78`, steel `#6fc3c9`, ember `#c9803f`, gold `#deb780`, plum `#3b2250`, ice `#eef1f6`, muted `#a3adbd`, hairline `rgba(182,202,228,.15)`. Gold is the one accent for actions. Severity colours are separate and unchanged: red Major, amber Moderate, blue Minor, each with a glyph and a text label.
+- `app/shell.css` loads last. It holds the mesh backdrop (static; drifts only with reduced motion set to no-preference and a visible tab), glass tiles with a cursor glow, buttons, and the shared control look.
+- Primitives in `components/ui/`: `Tile`, `SegmentedTabs` (sliding thumb, aria-pressed), `ToggleChip` (checkbox-style, aria-pressed), `ControlGroup` (visible label above a group of controls), `Stat` (serif numeral, counts up once), `Ambient` (one delegated rAF-throttled pointer handler for the glow and a 4 degree tilt; off for coarse pointers and reduced motion).
+- One memorable moment per page: landing = the hero graph under a serif headline; dashboard = the focal hidden-pathway number; patient and explore = the graph stage.
+- Graph canvas: dark glass stage, muted jewel-tone class colours, soft node glows, edge opacity by severity, labels only for searched drugs plus hovered or selected nodes above 25 nodes, and an on-canvas caption chip that states exactly what is shown.

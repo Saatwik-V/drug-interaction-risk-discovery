@@ -73,8 +73,8 @@ export const TOUR_STEPS: Step[] = [
     },
   },
   {
-    title: 'Change the hop control',
-    body: 'One hop shows documented pairs. Two and three bring in bridge drugs.',
+    title: 'Follow the chain further',
+    body: 'A hop is one drug-to-drug link. Direct pairs are one hop; each tab after that follows the chain one drug further, through a bridge drug.',
     route: PATIENT,
     targets: ['hops'],
     onEnter: (c) => {

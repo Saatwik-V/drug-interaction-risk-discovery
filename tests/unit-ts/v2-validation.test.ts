@@ -22,13 +22,30 @@ test('drug search params: defaults, clamping, and refusals', () => {
 });
 
 test('neighbourhood params: ids, hops and limit are validated and bounded', () => {
-  assert.deepEqual(parseNeighborhoodParams(q('drugs=1,4,5&hops=2&limit=100')), { ok: true, drugIds: [1, 4, 5], hops: 2, limit: 100 });
-  assert.deepEqual(parseNeighborhoodParams(q('drugs=7')), { ok: true, drugIds: [7], hops: 1, limit: 150 });
-  assert.deepEqual(parseNeighborhoodParams(q('drugs=1,1,2&limit=9999')), { ok: true, drugIds: [1, 2], hops: 1, limit: 300 });
+  const MM = ['Major', 'Moderate'];
+  assert.deepEqual(parseNeighborhoodParams(q('drugs=1,4,5&hops=2&limit=100')), { ok: true, drugIds: [1, 4, 5], hops: 2, limit: 100, severities: MM, perCenter: 12 });
+  assert.deepEqual(parseNeighborhoodParams(q('drugs=7')), { ok: true, drugIds: [7], hops: 1, limit: 150, severities: MM, perCenter: 12 });
+  assert.deepEqual(parseNeighborhoodParams(q('drugs=1,1,2&limit=9999')), { ok: true, drugIds: [1, 2], hops: 1, limit: 300, severities: MM, perCenter: 12 });
   for (const bad of ['', 'drugs=', 'drugs=a', 'drugs=1,,2', 'drugs=0', 'drugs=-3', 'drugs=1;2', 'drugs=1&hops=0', 'drugs=1&hops=4', 'drugs=1&hops=x', 'drugs=1&limit=0', 'drugs=1&limit=-5',
     'drugs=' + Array.from({ length: 9 }, (_, i) => i + 1).join(',')]) {
     assert.equal(parseNeighborhoodParams(q(bad)).ok, false, bad);
   }
+});
+
+test('neighbourhood params: severity and perCenter are validated strictly', () => {
+  const sev = (s: string) => { const r = parseNeighborhoodParams(q(`drugs=1&severity=${s}`)); return r.ok ? r.severities : r.error; };
+  assert.deepEqual(sev('major'), ['Major']);
+  assert.deepEqual(sev('Moderate,MAJOR'), ['Major', 'Moderate'], 'case-insensitive, folded into a fixed order');
+  assert.deepEqual(sev('major,major,minor,unrated'), ['Major', 'Minor', 'Unrated'], 'repeats are folded');
+  assert.deepEqual(sev('major,moderate,minor,unrated'), ['Major', 'Moderate', 'Minor', 'Unrated']);
+  for (const bad of ['', 'all', 'major,', ',major', 'major;moderate', 'severe', 'major%20moderate%20x', 'unknown']) {
+    assert.equal(parseNeighborhoodParams(q(`drugs=1&severity=${bad}`)).ok, false, `severity=${bad}`);
+  }
+  const per = (s: string) => { const r = parseNeighborhoodParams(q(`drugs=1&perCenter=${s}`)); return r.ok ? r.perCenter : r.error; };
+  assert.equal(per('24'), 24);
+  assert.equal(per('48'), 48);
+  assert.equal(per(''), 12, 'empty means the default, like limit');
+  for (const bad of ['0', '49', '-1', 'x', '1.5', '1e1', '1000']) assert.equal(parseNeighborhoodParams(q(`drugs=1&perCenter=${bad}`)).ok, false, `perCenter=${bad}`);
 });
 
 test('DemoRestrictedError becomes 403 DEMO_RESTRICTED with the explanation and the SQL that would have run', async () => {

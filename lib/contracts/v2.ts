@@ -37,8 +37,14 @@ export interface DrugSearchResponse {
   drugs: DrugSummary[];
 }
 
-/** GET /api/graph/neighborhood?drugs=<id,id,...>&hops=1..3&limit=<=300 (login required).
- *  Free exploration: the neighbourhood of one or more drugs, bounded. `truncated` is true when `limit` cut it. */
+/** GET /api/graph/neighborhood?drugs=<id,id,...>&hops=1..3&severity=major,moderate&perCenter=12&limit=<=300 (login required).
+ *  Free exploration: the neighbourhood of one or more drugs, as a ranked and budgeted story rather than a dump.
+ *  - `severity` (default "major,moderate"): which documented pairs may be walked; tokens major, moderate, minor, unrated.
+ *    Pairs between two SEARCHED drugs are always returned, whatever their severity.
+ *  - `perCenter` (default 12, max 48): how many direct interactions each searched drug may show (Major first).
+ *    Later hops have fixed budgets: 3 new drugs per hop-1 drug, 2 per hop-2 drug, about 80 drugs in all.
+ *  - `limit` (default 150, max 300): the most links returned. `truncated` is true when anything was left out by a
+ *    budget, the drug ceiling or `limit`; `hopSummary` and `centerSummary` say exactly how much. */
 export type NodeKind = 'drug' | 'enzyme' | 'transporter' | 'effect';
 export interface GraphNode {
   id: string; // stable, e.g. "drug:12" or "enzyme:CYP3A4"
@@ -64,6 +70,26 @@ export interface GraphEdge {
   contribution?: 'major' | 'minor'; // SUBSTRATE_OF
   prodrug?: boolean; // SUBSTRATE_OF: the drug needs this enzyme to become active
   viaEnzyme?: string; // documented:false edges only: the enzyme, transporter or effect they share
+  betweenCenters?: boolean; // INTERACTS_WITH only: both ends are drugs the user searched for (the clinically interesting ones)
+}
+/** Severity levels a request can ask for. "Unrated" = a documented pair that has no severity in DDInter. */
+export type SeverityFilterValue = Severity | 'Unrated';
+/** How one hop of a neighbourhood turned out. */
+export interface HopSummary {
+  hop: number; // 1..hops
+  shown: number; // drugs first reached at this hop and returned (hop 1 counts neighbours of the searched drugs; enzymes are not counted)
+  /** Hop 1 only: distinct drugs that interact with a searched drug under the severity filter. null for later hops:
+   *  counting them depends on which drugs were shown, so no number is claimed. */
+  available: number | null;
+  perParent: number; // the budget: new drugs per parent drug (hop 1: per searched drug)
+}
+/** One searched drug: how many of its direct interactions are shown, how many exist, and the split by severity. */
+export interface CenterSummary {
+  id: string; // "drug:4"
+  label: string;
+  shown: number; // its hop-1 neighbours that were returned
+  available: number; // direct interactions under the severity filter (excluding other searched drugs)
+  bySeverity: Record<SeverityFilterValue, number>; // all direct interactions, ignoring the filter
 }
 export interface NeighborhoodResponse {
   centers: string[];
@@ -71,6 +97,13 @@ export interface NeighborhoodResponse {
   nodes: GraphNode[];
   edges: GraphEdge[];
   truncated: boolean;
+  // Additive: the budgeted-neighbourhood fields. Absent from servers older than this change; the UI falls back.
+  severities?: SeverityFilterValue[]; // the filter that was applied
+  perCenter?: number; // the hop-1 budget that was applied
+  nodeCeiling?: number; // most drugs returned in all
+  ceilingReached?: boolean; // true when the drug ceiling stopped a hop early
+  hopSummary?: HopSummary[]; // one entry per requested hop
+  centerSummary?: CenterSummary[]; // one entry per searched drug that exists
 }
 
 /** Additive fields on the existing patient risk assessment pathways (all optional).

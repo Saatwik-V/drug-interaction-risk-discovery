@@ -264,6 +264,7 @@ export function buildNeighborhoodModel(r: NeighborhoodResponse): GraphModel {
       mechanisms: e.mechanisms ?? [],
       evidence: e.evidence,
       hop: Math.max(1, hopOf.get(e.source)!, hopOf.get(e.target)!),
+      ...(e.betweenCenters ? { betweenCenters: true } : {}),
     }));
   return {
     nodes,
@@ -276,7 +277,7 @@ export function buildNeighborhoodModel(r: NeighborhoodResponse): GraphModel {
 
 export const ALL_SEVERITIES = new Set<Severity>(['Major', 'Moderate', 'Minor']);
 
-export const DEFAULT_FILTERS: ViewFilters = { severities: ALL_SEVERITIES, showDocumented: true, showHypotheses: true };
+export const DEFAULT_FILTERS: ViewFilters = { severities: ALL_SEVERITIES, showDocumented: true, showHypotheses: true, showUnrated: true };
 
 /** The nodes and edges to draw for a hop, a mode and a set of filters. */
 export function visibleView(
@@ -294,7 +295,9 @@ export function visibleView(
     edges = model.edges.filter((e) => e.hop <= hop).filter((e) => {
       if (e.documented && !filters.showDocumented) return false;
       if (!e.documented && !filters.showHypotheses) return false;
-      if (e.type === 'INTERACTS_WITH' && e.severity && !filters.severities.has(e.severity)) return false;
+      if (e.type === 'INTERACTS_WITH' && e.documented) {
+        if (e.severity ? !filters.severities.has(e.severity) : !filters.showUnrated) return false;
+      }
       return true;
     });
   }
@@ -341,16 +344,83 @@ export function countModel(model: GraphModel): HopCounts {
   };
 }
 
+/** Whether the evidence and severity filters let a finding through (hop and mode are decided elsewhere). */
+export function findingPasses(f: Finding, filters: ViewFilters = DEFAULT_FILTERS): boolean {
+  if (f.kind === 'hypothesis') return filters.showHypotheses; // a hypothesis has no severity, so severity filters never apply
+  if (!filters.showDocumented) return false;
+  if (f.severity === 'Unknown') return filters.showUnrated;
+  return filters.severities.has(f.severity);
+}
+
 /** Findings visible at a hop (the list that goes with the picture). */
 export function findingsAtHop(model: GraphModel, hop: number, mode: ViewMode, filters: ViewFilters = DEFAULT_FILTERS): Finding[] {
   return model.findings.filter((f) => {
     if (mode === 'pairwise') return f.kind === 'direct';
-    if (f.hop > hop) return false;
-    if (f.kind === 'hypothesis' && !filters.showHypotheses) return false;
-    if (f.kind !== 'hypothesis' && !filters.showDocumented) return false;
-    if (f.severity !== 'Unknown' && !filters.severities.has(f.severity)) return false;
-    return true;
+    return f.hop <= hop && findingPasses(f, filters);
   });
+}
+
+export type SeverityBucket = Severity | 'Unrated';
+
+/**
+ * How many findings each severity chip stands for at this hop and mode. Counts ignore the severity filter itself
+ * (so a chip that is off still shows what switching it on would add) but respect the evidence filters.
+ */
+export function severityCounts(model: GraphModel, hop: number, mode: ViewMode, filters: ViewFilters = DEFAULT_FILTERS): Record<SeverityBucket, number> {
+  const out: Record<SeverityBucket, number> = { Major: 0, Moderate: 0, Minor: 0, Unrated: 0 };
+  const open: ViewFilters = { ...filters, severities: ALL_SEVERITIES, showUnrated: true };
+  for (const f of findingsAtHop(model, hop, mode, open)) {
+    if (f.kind === 'hypothesis') continue;
+    out[f.severity === 'Unknown' ? 'Unrated' : f.severity]++;
+  }
+  return out;
+}
+
+/** Documented findings and hypotheses at this hop and mode, ignoring the evidence filters themselves, for the evidence chips. */
+export function evidenceCounts(model: GraphModel, hop: number, mode: ViewMode, filters: ViewFilters = DEFAULT_FILTERS): { documented: number; hypotheses: number } {
+  const open: ViewFilters = { ...filters, showDocumented: true, showHypotheses: true };
+  const list = findingsAtHop(model, hop, mode, open);
+  return { documented: list.filter((f) => f.kind !== 'hypothesis').length, hypotheses: list.filter((f) => f.kind === 'hypothesis').length };
+}
+
+export interface FindingGroup { key: 'direct' | 'one' | 'two' | 'hypothesis'; title: string; findings: Finding[] }
+
+/**
+ * The findings list, grouped under plain headers and sorted inside each group: the most severe first, then the
+ * names. Empty groups are left out. Group order follows how far from a table lookup a finding is.
+ */
+export function groupFindings(findings: Finding[]): FindingGroup[] {
+  const defs: Array<{ key: FindingGroup['key']; title: string; test: (f: Finding) => boolean }> = [
+    { key: 'direct', title: 'Direct pairs', test: (f) => f.kind === 'direct' },
+    { key: 'one', title: 'Hidden pathways through 1 other drug', test: (f) => f.kind === 'pathway' && f.hop <= 2 },
+    { key: 'two', title: 'Hidden pathways through 2 other drugs', test: (f) => f.kind === 'pathway' && f.hop >= 3 },
+    { key: 'hypothesis', title: 'Enzyme hypotheses (not documented)', test: (f) => f.kind === 'hypothesis' },
+  ];
+  const sorted = (list: Finding[]) => [...list].sort((a, b) => severityRank(b.severity) - severityRank(a.severity) || a.title.localeCompare(b.title));
+  return defs.map((d) => ({ key: d.key, title: d.title, findings: sorted(findings.filter(d.test)) })).filter((g) => g.findings.length > 0);
+}
+
+export interface HopBreakdown {
+  /** Findings first reached at each hop (the "+n" on a tab). */
+  direct: number;
+  throughOne: number;
+  throughTwo: number;
+  /** Everything the graph finds, to the depth that was searched. */
+  total: number;
+  /** What a table lookup finds. */
+  lookup: number;
+  /** total - lookup */
+  hidden: number;
+}
+
+/** The numbers the tabs, the caption and the counter all share, so they can never disagree. */
+export function hopBreakdown(model: GraphModel, maxHop: number): HopBreakdown {
+  const within = model.findings.filter((f) => f.hop <= Math.max(1, maxHop));
+  const at = (h: number) => within.filter((f) => Math.min(3, Math.max(1, f.hop)) === h).length;
+  const direct = at(1);
+  const throughOne = at(2);
+  const throughTwo = at(3);
+  return { direct, throughOne, throughTwo, total: within.length, lookup: direct, hidden: within.length - direct };
 }
 
 /* ---------- before / after ---------- */
@@ -387,3 +457,14 @@ export function describeChange(action: 'add' | 'remove', drug: string, diff: Ass
 }
 
 export { severityRank };
+
+/**
+ * The explorer always loads three steps and hides the ones the tab has not reached, so switching tabs never
+ * refetches and the tab counts stay put. Edges between the searched drugs stay visible at every depth.
+ */
+export function limitToHop(model: GraphModel, hop: number): { nodes: VNode[]; edges: VEdge[] } {
+  const nodes = model.nodes.filter((n) => n.hop <= hop);
+  const ids = new Set(nodes.map((n) => n.id));
+  const edges = model.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+  return { nodes, edges };
+}

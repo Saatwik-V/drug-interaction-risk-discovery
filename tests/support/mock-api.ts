@@ -82,12 +82,17 @@ export async function installMockApi(page: Page, opts: MockOptions = {}): Promis
     if (path === '/api/drugs') {
       const q = (url.searchParams.get('q') ?? '').toLowerCase();
       const limit = Number(url.searchParams.get('limit') ?? 12);
-      const drugs = DRUGS.filter((d) => d.name.includes(q)).slice(0, limit).map((d) => ({ id: d.id, name: d.name, therapeuticClass: d.cls, interactionCount: neighborhood([d.id], 1).edges.filter((e) => e.type === 'INTERACTS_WITH').length }));
+      const drugs = DRUGS.filter((d) => d.name.includes(q)).slice(0, limit).map((d) => ({ id: d.id, name: d.name, therapeuticClass: d.cls, interactionCount: neighborhood([d.id], 1, 300, { severities: ['Major', 'Moderate', 'Minor', 'Unrated'], perCenter: 48 }).edges.filter((e) => e.type === 'INTERACTS_WITH').length }));
       return json(route, { success: true, data: { drugs } });
     }
     if (path === '/api/graph/neighborhood') {
       const ids = (url.searchParams.get('drugs') ?? '').split(',').map(Number).filter(Boolean);
-      return json(route, { success: true, data: neighborhood(ids, Number(url.searchParams.get('hops') ?? 1), Number(url.searchParams.get('limit') ?? 300)) });
+      const sev = url.searchParams.get('severity');
+      const names: Record<string, string> = { major: 'Major', moderate: 'Moderate', minor: 'Minor', unrated: 'Unrated' };
+      return json(route, { success: true, data: neighborhood(ids, Number(url.searchParams.get('hops') ?? 1), Number(url.searchParams.get('limit') ?? 300), {
+        severities: sev ? sev.split(',').map((t) => names[t]).filter(Boolean) : undefined,
+        perCenter: url.searchParams.get('perCenter') ? Number(url.searchParams.get('perCenter')) : undefined,
+      }) });
     }
     if (path === '/api/patients' && method === 'GET') {
       return json(route, { success: true, count: patients.length, data: patients.map((p) => ({ patient_id: p.patient_id, mrn: p.mrn, full_name: p.full_name, date_of_birth: p.date_of_birth, gender: p.gender, is_synthetic: true, primary_condition: p.primary_condition, active_medication_count: rx.get(p.patient_id)!.length })) });

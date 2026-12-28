@@ -24,6 +24,8 @@ export interface VEdge {
   /** Hop at which the edge first appears. */
   hop: number;
   viaEnzyme?: string;
+  /** Explorer only: a documented pair between two of the searched drugs. Outlined and labelled on the canvas. */
+  betweenCenters?: boolean;
 }
 
 export type FindingKind = 'direct' | 'pathway' | 'hypothesis';
@@ -56,6 +58,8 @@ export interface ViewFilters {
   severities: Set<Severity>;
   showDocumented: boolean;
   showHypotheses: boolean;
+  /** Documented pairs that DDInter gives no severity. Shown unless switched off. */
+  showUnrated: boolean;
 }
 
 export type ViewMode = 'graph' | 'pairwise';

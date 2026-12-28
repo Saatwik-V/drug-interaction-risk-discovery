@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPatientModel, countModel, describeChange, diffModels, findingsAtHop, visibleView } from '../../lib/ui/graph/model';
+import { buildPatientModel, countModel, describeChange, diffModels, evidenceCounts, findingsAtHop, findingPasses, groupFindings, hopBreakdown, severityCounts, visibleView, DEFAULT_FILTERS } from '../../lib/ui/graph/model';
+import type { Finding } from '../../lib/ui/graph/types';
 import { assessDrugs, drugByName } from '../fixtures/v2-kb';
 import type { Assessment } from '../../lib/ui/api';
 
@@ -65,9 +66,9 @@ test('raising the hop adds nodes and never removes any', () => {
 
 test('severity filter hides findings of that severity only', () => {
   const m = buildPatientModel(assess(REGIMEN));
-  const onlyMajor = findingsAtHop(m, 3, 'graph', { severities: new Set(['Major']), showDocumented: true, showHypotheses: true });
+  const onlyMajor = findingsAtHop(m, 3, 'graph', { severities: new Set(['Major']), showDocumented: true, showHypotheses: true, showUnrated: true });
   assert.ok(onlyMajor.every((f) => f.severity === 'Major' || f.severity === 'Unknown'));
-  const none = findingsAtHop(m, 3, 'graph', { severities: new Set(), showDocumented: true, showHypotheses: true });
+  const none = findingsAtHop(m, 3, 'graph', { severities: new Set(), showDocumented: true, showHypotheses: true, showUnrated: true });
   assert.ok(none.length <= onlyMajor.length);
 });
 
@@ -119,7 +120,7 @@ test('an enzyme hypothesis is drawn through the enzyme, dashed, and never counte
   }
   const c = countModel(m);
   assert.equal(c.hypotheses, hyp.length);
-  const noHyp = findingsAtHop(m, 3, 'graph', { severities: new Set(['Major', 'Moderate', 'Minor']), showDocumented: true, showHypotheses: false });
+  const noHyp = findingsAtHop(m, 3, 'graph', { severities: new Set(['Major', 'Moderate', 'Minor']), showDocumented: true, showHypotheses: false, showUnrated: true });
   assert.ok(noHyp.every((f) => f.kind !== 'hypothesis'));
 });
 
@@ -128,4 +129,66 @@ test('evidence labels credit only DDInter', () => {
   assert.equal(evidenceLabel('DDInter+MecDDI'), 'DDInter');
   assert.equal(evidenceLabel('DDInter'), 'DDInter');
   assert.equal(evidenceLabel(null), 'DDInter');
+});
+
+const BIG = ['warfarin', 'amiodarone', 'simvastatin', 'metoprolol', 'clarithromycin', 'digoxin', 'fluoxetine', 'tramadol'];
+
+test('the tab counts, the caption and the findings list can never disagree: direct + through one + through two = total', () => {
+  const m = buildPatientModel(assess(BIG));
+  const b = hopBreakdown(m, 3);
+  assert.equal(b.direct + b.throughOne + b.throughTwo, b.total);
+  assert.equal(b.total, m.findings.length);
+  assert.equal(b.lookup, b.direct);
+  assert.equal(b.hidden, b.total - b.direct);
+  // the findings list at each depth is exactly the running total of the tabs
+  assert.equal(findingsAtHop(m, 1, 'graph').length, b.direct);
+  assert.equal(findingsAtHop(m, 2, 'graph').length, b.direct + b.throughOne);
+  assert.equal(findingsAtHop(m, 3, 'graph').length, b.total);
+  // a search that stopped at two hops reports only what it searched
+  const two = hopBreakdown(m, 2);
+  assert.equal(two.throughTwo, 0);
+  assert.equal(two.total, b.direct + b.throughOne);
+});
+
+test('severity and evidence chip counts add up to the list, and an off chip still shows what it would add', () => {
+  const m = buildPatientModel(assess(BIG));
+  const total = findingsAtHop(m, 3, 'graph').length;
+  const sev = severityCounts(m, 3, 'graph');
+  const ev = evidenceCounts(m, 3, 'graph');
+  assert.equal(sev.Major + sev.Moderate + sev.Minor + sev.Unrated + ev.hypotheses, total);
+  assert.equal(ev.documented + ev.hypotheses, total);
+  const onlyMajor = { ...DEFAULT_FILTERS, severities: new Set(['Major' as const]) };
+  assert.deepEqual(severityCounts(m, 3, 'graph', onlyMajor), sev, 'counts ignore the severity filter itself');
+  assert.equal(findingsAtHop(m, 3, 'graph', onlyMajor).filter((f) => f.kind !== 'hypothesis').length, sev.Major);
+  const noHyp = { ...DEFAULT_FILTERS, showHypotheses: false };
+  assert.equal(evidenceCounts(m, 3, 'graph', noHyp).hypotheses, ev.hypotheses, 'the hypotheses chip keeps its number when it is off');
+  assert.equal(findingsAtHop(m, 3, 'graph', noHyp).length, total - ev.hypotheses);
+  assert.deepEqual(severityCounts(m, 3, 'pairwise'), { ...severityCounts(m, 1, 'pairwise') }, 'a pairwise lookup does not depend on the hop');
+});
+
+const F = (id: string, kind: Finding['kind'], hop: number, severity: Finding['severity'], title: string): Finding => ({
+  id, key: id, kind, hop, nodes: [], edges: [], severity, documented: kind !== 'hypothesis', title, summary: '', endpoints: ['a', 'b'],
+});
+
+test('findings are grouped under plain headers and sorted by severity inside each group', () => {
+  const list = [
+    F('1', 'pathway', 3, 'Moderate', 'b'), F('2', 'direct', 1, 'Minor', 'z'), F('3', 'direct', 1, 'Major', 'y'), F('4', 'hypothesis', 2, 'Unknown', 'h'),
+    F('5', 'pathway', 2, 'Major', 'p'), F('6', 'direct', 1, 'Unknown', 'a'), F('7', 'direct', 1, 'Major', 'c'), F('8', 'pathway', 2, 'Minor', 'q'),
+  ];
+  const g = groupFindings(list);
+  assert.deepEqual(g.map((x) => x.title), ['Direct pairs', 'Hidden pathways through 1 other drug', 'Hidden pathways through 2 other drugs', 'Enzyme hypotheses (not documented)']);
+  assert.deepEqual(g[0].findings.map((f) => f.id), ['7', '3', '2', '6'], 'Major (by name), Minor, then the pair with no rating');
+  assert.deepEqual(g[1].findings.map((f) => f.id), ['5', '8']);
+  assert.equal(groupFindings(list.filter((f) => f.kind === 'direct')).length, 1, 'empty groups are left out');
+  assert.deepEqual(groupFindings([]), []);
+});
+
+test('an unrated pair can be switched off on its own, and a hypothesis is never touched by the severity chips', () => {
+  const unrated = F('u', 'direct', 1, 'Unknown', 'u');
+  const hyp = F('h', 'hypothesis', 2, 'Unknown', 'h');
+  assert.equal(findingPasses(unrated, DEFAULT_FILTERS), true);
+  assert.equal(findingPasses(unrated, { ...DEFAULT_FILTERS, showUnrated: false }), false);
+  assert.equal(findingPasses(hyp, { ...DEFAULT_FILTERS, showUnrated: false, severities: new Set() }), true);
+  assert.equal(findingPasses(hyp, { ...DEFAULT_FILTERS, showHypotheses: false }), false);
+  assert.equal(findingPasses(F('m', 'direct', 1, 'Major', 'm'), { ...DEFAULT_FILTERS, showDocumented: false }), false);
 });

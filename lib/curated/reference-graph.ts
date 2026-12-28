@@ -49,7 +49,7 @@ export interface HypothesisRow {
   victim_prodrug: boolean;
 }
 
-/** One row of the neighbourhood Cypher (lib/neo4j/graph-service.ts buildNeighborhoodCypher), field for field. */
+/** One row of the neighbourhood Cypher (lib/neo4j/graph-service.ts, every neighbourhood query), field for field. */
 export interface NeighborhoodRow {
   from_labels: string[];
   from_drug_id: number | null;
@@ -67,7 +67,16 @@ export interface NeighborhoodRow {
   props: Record<string, unknown>;
 }
 
-export interface Frontier { drugIds: number[]; targetIds: string[]; effectIds: string[] }
+/** The severity filter the neighbourhood queries take: wanted names among Major/Moderate/Minor, and whether unrated pairs count. */
+export interface SevFilter { severities: string[]; includeUnrated: boolean }
+
+interface NbRef { labels: string[]; drug: number | null; target: string | null; effect: string | null; name: string | null; cls: string | null; title: string | null }
+
+const KNOWN_SEV = new Set(['Major', 'Moderate', 'Minor']);
+const sevRank = (s: string) => (s === 'Major' ? 0 : s === 'Moderate' ? 1 : s === 'Minor' ? 2 : 3);
+const passes = (s: string, f: SevFilter) => f.severities.includes(s) || (f.includeUnrated && !KNOWN_SEV.has(s));
+// Neo4j orders strings by code point.
+const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 const STRENGTH_RANK: Record<string, number> = { strong: 0, moderate: 1 };
 
@@ -173,51 +182,120 @@ export class ReferenceGraph {
     return rows.slice(0, limit);
   }
 
-  /** Every edge touching the frontier, in both directions, ranked and cut exactly as the neighbourhood Cypher does. */
-  expand(frontier: Frontier, limit: number): NeighborhoodRow[] {
-    const fd = new Set(frontier.drugIds), ft = new Set(frontier.targetIds), fe = new Set(frontier.effectIds);
-    type Ref = { labels: string[]; drug: number | null; target: string | null; effect: string | null; name: string | null; cls: string | null; title: string | null };
-    const drugRef = (id: number): Ref => ({ labels: ['Drug'], drug: id, target: null, effect: null, name: this.name(id), cls: this.byId.get(id)!.class, title: null });
-    const targets = new Map(this.ds.targets.map((t) => [t.id, t]));
-    const targetRef = (id: string): Ref => {
-      const t = targets.get(id)!;
-      return t.kind === 'effect'
-        ? { labels: ['Effect'], drug: null, target: null, effect: id, name: null, cls: null, title: t.name }
-        : { labels: ['Target', t.kind === 'enzyme' ? 'Enzyme' : 'Transporter'], drug: null, target: id, effect: null, name: null, cls: null, title: t.name };
+  // ---- Neighbourhood (mirrors the budgeted queries in lib/neo4j/graph-service.ts, same rows and same ranking) ----
+
+  private nbRef(id: number): NbRef {
+    return { labels: ['Drug'], drug: id, target: null, effect: null, name: this.name(id), cls: this.byId.get(id)!.class, title: null };
+  }
+
+  private nbTargetRef(id: string): NbRef {
+    const t = this.ds.targets.find((x) => x.id === id)!;
+    return t.kind === 'effect'
+      ? { labels: ['Effect'], drug: null, target: null, effect: id, name: null, cls: null, title: t.name }
+      : { labels: ['Target', t.kind === 'enzyme' ? 'Enzyme' : 'Transporter'], drug: null, target: id, effect: null, name: null, cls: null, title: t.name };
+  }
+
+  private nbRow(from: NbRef, to: NbRef, forward: boolean, rel_type: string, props: Record<string, unknown>): NeighborhoodRow {
+    return {
+      from_labels: from.labels, from_drug_id: from.drug, from_target_id: from.target, from_effect_id: from.effect,
+      to_labels: to.labels, to_drug_id: to.drug, to_target_id: to.target, to_effect_id: to.effect,
+      to_name: to.name, to_class: to.cls, to_title: to.title, forward, rel_type, props,
     };
-    const inFrontier = (r: Ref) => (r.drug !== null && fd.has(r.drug)) || (r.target !== null && ft.has(r.target)) || (r.effect !== null && fe.has(r.effect));
-    const rows: NeighborhoodRow[] = [];
-    const push = (src: Ref, dst: Ref, rel_type: string, props: Record<string, unknown>) => {
-      for (const [from, to, forward] of [[src, dst, true], [dst, src, false]] as const) {
-        if (!inFrontier(from)) continue;
-        rows.push({
-          from_labels: from.labels, from_drug_id: from.drug, from_target_id: from.target, from_effect_id: from.effect,
-          to_labels: to.labels, to_drug_id: to.drug, to_target_id: to.target, to_effect_id: to.effect,
-          to_name: to.name, to_class: to.cls, to_title: to.title, forward, rel_type, props,
-        });
+  }
+
+  private pairProps(p: CuratedInteraction): Record<string, unknown> {
+    return { pair_id: p.pairId, severity_level: p.severity, mechanism_categories: p.mechanisms, note: p.note, evidence_sources: p.source };
+  }
+
+  /** buildNeighborhoodCypher's successor: counts of direct pairs per searched drug and severity (NEIGHBOR_COUNT_CYPHER). */
+  neighborCounts(centerIds: number[]): Array<{ center_id: number; severity: string; pairs: number }> {
+    const out: Array<{ center_id: number; severity: string; pairs: number }> = [];
+    const centers = new Set(centerIds);
+    for (const c of [...centers].sort((a, b) => a - b)) {
+      if (!this.byId.has(c)) continue;
+      const tally = new Map<string, number>();
+      for (const { other, edge } of this.adj.get(c) ?? []) {
+        if (centers.has(other)) continue;
+        const sev = KNOWN_SEV.has(edge.severity) ? edge.severity : 'Unrated';
+        tally.set(sev, (tally.get(sev) ?? 0) + 1);
       }
-    };
+      for (const sev of [...tally.keys()].sort()) out.push({ center_id: c, severity: sev, pairs: tally.get(sev)! });
+    }
+    return out;
+  }
+
+  /** buildExpandCypher: per parent, the best `perParent` unseen neighbours (severity, then name); then a global rank and cut. */
+  expandBudgeted(parentIds: number[], seenIds: number[], filter: SevFilter, perParent: number, total: number): NeighborhoodRow[] {
+    const seen = new Set(seenIds);
+    const rows: Array<{ row: NeighborhoodRow; rank: number; parent: number; name: string }> = [];
+    for (const parent of parentIds) {
+      if (!this.byId.has(parent)) continue;
+      const cand = (this.adj.get(parent) ?? [])
+        .filter(({ other, edge }) => !seen.has(other) && passes(edge.severity, filter))
+        .map(({ other, edge }) => ({ other, edge, rank: sevRank(edge.severity), name: this.name(other) }))
+        .sort((a, b) => a.rank - b.rank || cmpStr(a.name, b.name))
+        .slice(0, perParent);
+      for (const c of cand) {
+        const forward = c.edge.drugA === parent;
+        rows.push({ row: this.nbRow(this.nbRef(parent), this.nbRef(c.other), forward, 'INTERACTS_WITH', this.pairProps(c.edge)), rank: c.rank, parent, name: c.name });
+      }
+    }
+    rows.sort((a, b) => a.rank - b.rank || a.parent - b.parent || cmpStr(a.name, b.name));
+    return rows.slice(0, total).map((r) => r.row);
+  }
+
+  /** buildAmongCypher: pairs between shown drugs; searched-drug pairs first and exempt from the filter. */
+  edgesAmong(drugIds: number[], centerIds: number[], filter: SevFilter, limit: number): NeighborhoodRow[] {
+    const shown = new Set(drugIds);
+    const centers = new Set(centerIds);
+    const rows: Array<{ row: NeighborhoodRow; between: boolean; rank: number; a: number; b: number }> = [];
     for (const p of this.ds.interactions) {
-      push(drugRef(p.drugA), drugRef(p.drugB), 'INTERACTS_WITH', {
-        pair_id: p.pairId, severity_level: p.severity, mechanism_categories: p.mechanisms, note: p.note, evidence_sources: p.source,
-      });
+      if (!shown.has(p.drugA) || !shown.has(p.drugB)) continue;
+      const a = Math.min(p.drugA, p.drugB), b = Math.max(p.drugA, p.drugB);
+      const between = centers.has(a) && centers.has(b);
+      if (!between && !passes(p.severity, filter)) continue;
+      rows.push({ row: this.nbRow(this.nbRef(a), this.nbRef(b), p.drugA === a, 'INTERACTS_WITH', this.pairProps(p)), between, rank: sevRank(p.severity), a, b });
     }
-    for (const r of this.ds.roles) {
-      const props: Record<string, unknown> = {};
-      if (r.strength) props.strength = r.strength;
-      if (r.contribution) { props.contribution = r.contribution; props.prodrug = r.prodrug === true; }
-      if (r.risk) props.risk = r.risk;
-      push(drugRef(r.drugId), targetRef(r.target), r.role, props);
+    rows.sort((x, y) => Number(y.between) - Number(x.between) || x.rank - y.rank || x.a - y.a || x.b - y.b);
+    return rows.slice(0, limit).map((r) => r.row);
+  }
+
+  private roleRank(r: { role: string; strength?: string | null; contribution?: string | null }): number {
+    return r.strength === 'strong' ? 0 : r.role === 'PROLONGS_QT' ? 1 : r.strength === 'moderate' ? 2 : r.contribution === 'major' ? 3 : 4;
+  }
+
+  private roleRow(r: Dataset['roles'][number]): NeighborhoodRow {
+    const props: Record<string, unknown> = {};
+    if (r.strength) props.strength = r.strength;
+    if (r.contribution) { props.contribution = r.contribution; props.prodrug = r.prodrug === true; }
+    if (r.risk) props.risk = r.risk;
+    return this.nbRow(this.nbRef(r.drugId), this.nbTargetRef(r.target), true, r.role, props);
+  }
+
+  /** buildCenterRolesCypher: each searched drug's strongest roles, `perCenter` each. */
+  centerRoles(centerIds: number[], perCenter: number): NeighborhoodRow[] {
+    const rows: Array<{ row: NeighborhoodRow; rank: number; drug: number; title: string }> = [];
+    for (const c of new Set(centerIds)) {
+      if (!this.byId.has(c)) continue;
+      const mine = this.ds.roles
+        .filter((r) => r.drugId === c)
+        .map((r) => ({ r, rank: this.roleRank(r), title: this.nbTargetRef(r.target).title ?? '' }))
+        .sort((a, b) => a.rank - b.rank || cmpStr(a.title, b.title))
+        .slice(0, perCenter);
+      for (const m of mine) rows.push({ row: this.roleRow(m.r), rank: m.rank, drug: c, title: m.title });
     }
-    const sevRank = (s: unknown) => (s === 'Major' ? 0 : s === 'Moderate' ? 1 : 2);
-    // Neo4j orders ascending with nulls last and compares strings by code point.
-    const cmp = (x: string | number | null, y: string | number | null) => (x === y ? 0 : x === null ? 1 : y === null ? -1 : x < y ? -1 : 1);
-    rows.sort((p, q) =>
-      (p.rel_type === 'INTERACTS_WITH' ? 0 : 1) - (q.rel_type === 'INTERACTS_WITH' ? 0 : 1) ||
-      sevRank(p.props.severity_level) - sevRank(q.props.severity_level) ||
-      cmp(p.from_drug_id, q.from_drug_id) || cmp(p.from_target_id, q.from_target_id) || cmp(p.from_effect_id, q.from_effect_id) ||
-      cmp(p.to_drug_id, q.to_drug_id) || cmp(p.to_target_id, q.to_target_id) || cmp(p.to_effect_id, q.to_effect_id) ||
-      cmp(p.rel_type, q.rel_type));
-    return rows.slice(0, limit);
+    rows.sort((a, b) => a.rank - b.rank || a.drug - b.drug || cmpStr(a.title, b.title));
+    return rows.map((r) => r.row);
+  }
+
+  /** buildRolesAmongCypher: roles of any shown drug on the enzymes, transporters and effects already shown. */
+  rolesAmong(drugIds: number[], targetIds: string[], effectIds: string[], limit: number): NeighborhoodRow[] {
+    const drugs = new Set(drugIds);
+    const targets = new Set([...targetIds, ...effectIds]);
+    const rows = this.ds.roles
+      .filter((r) => drugs.has(r.drugId) && targets.has(r.target))
+      .map((r) => ({ row: this.roleRow(r), rank: this.roleRank(r), drug: r.drugId, title: this.nbTargetRef(r.target).title ?? '' }));
+    rows.sort((a, b) => a.rank - b.rank || a.drug - b.drug || cmpStr(a.title, b.title));
+    return rows.slice(0, limit).map((r) => r.row);
   }
 }

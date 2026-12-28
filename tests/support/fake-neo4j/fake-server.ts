@@ -200,16 +200,34 @@ function runQuery(store: GraphStore, rawQuery: string, params: Record<string, un
     };
   }
 
-  // Neighbourhood (buildNeighborhoodCypher) and its centre lookup
-  if (q.startsWith('MATCH (a)-[r]-(b) WHERE ((a:Drug AND a.drug_id IN $drugIds)')) {
+  // Neighbourhood: budgeted expansion, counts, roles, links among shown drugs (see lib/neo4j/graph-service.ts)
+  const nbFields = ['from_labels', 'from_drug_id', 'from_target_id', 'from_effect_id', 'to_labels', 'to_drug_id', 'to_target_id', 'to_effect_id', 'to_name', 'to_class', 'to_title', 'forward', 'rel_type', 'props'];
+  const nbRows = (rows: ReturnType<ReturnType<GraphStore['reference']>['expandBudgeted']>) => ({
+    fields: nbFields,
+    rows: rows.map((r) => [r.from_labels, r.from_drug_id, r.from_target_id, r.from_effect_id, r.to_labels, r.to_drug_id, r.to_target_id, r.to_effect_id, r.to_name, r.to_class, r.to_title, r.forward, r.rel_type, r.props]),
+  });
+  const nums = (v: unknown) => (v as number[]).map(Number);
+  const filter = () => ({ severities: (params.severities as string[]) ?? [], includeUnrated: params.includeUnrated === true });
+  if (q.startsWith('UNWIND $parentIds AS parentId MATCH (p:Drug {drug_id: parentId}) CALL {')) {
+    const perParent = Number(/LIMIT (\d+) \} RETURN/.exec(q)?.[1]);
+    const total = Number(/LIMIT (\d+)$/.exec(q)?.[1]);
+    if (!perParent || !total) throw new Error('fake-neo4j: missing LIMIT');
+    return nbRows(store.reference().expandBudgeted(nums(params.parentIds), nums(params.seenIds), filter(), perParent, total));
+  }
+  if (q.startsWith('UNWIND $centerIds AS centerId MATCH (c:Drug {drug_id: centerId})-[r:INTERACTS_WITH]-(n:Drug)')) {
+    return { fields: ['center_id', 'severity', 'pairs'], rows: store.reference().neighborCounts(nums(params.centerIds)).map((r) => [r.center_id, r.severity, r.pairs]) };
+  }
+  if (q.startsWith('UNWIND $centerIds AS centerId MATCH (d:Drug {drug_id: centerId}) CALL {')) {
+    const perCenter = Number(/LIMIT (\d+) \} RETURN/.exec(q)?.[1]);
+    return nbRows(store.reference().centerRoles(nums(params.centerIds), perCenter));
+  }
+  if (q.startsWith('MATCH (d:Drug)-[r:INHIBITS|INDUCES|SUBSTRATE_OF|PROLONGS_QT]->(t) WHERE d.drug_id IN $drugIds')) {
     const limit = Number(/LIMIT (\d+)$/.exec(q)?.[1]);
-    const rows = store.reference().expand({
-      drugIds: (params.drugIds as number[]).map(Number), targetIds: params.targetIds as string[], effectIds: params.effectIds as string[],
-    }, limit);
-    return {
-      fields: ['from_labels', 'from_drug_id', 'from_target_id', 'from_effect_id', 'to_labels', 'to_drug_id', 'to_target_id', 'to_effect_id', 'to_name', 'to_class', 'to_title', 'forward', 'rel_type', 'props'],
-      rows: rows.map((r) => [r.from_labels, r.from_drug_id, r.from_target_id, r.from_effect_id, r.to_labels, r.to_drug_id, r.to_target_id, r.to_effect_id, r.to_name, r.to_class, r.to_title, r.forward, r.rel_type, r.props]),
-    };
+    return nbRows(store.reference().rolesAmong(nums(params.drugIds), params.targetIds as string[], params.effectIds as string[], limit));
+  }
+  if (q.startsWith('MATCH (a:Drug)-[r:INTERACTS_WITH]-(b:Drug) WHERE a.drug_id IN $drugIds AND b.drug_id IN $drugIds AND a.drug_id < b.drug_id WITH a, b, r,')) {
+    const limit = Number(/LIMIT (\d+)$/.exec(q)?.[1]);
+    return nbRows(store.reference().edgesAmong(nums(params.drugIds), nums(params.centerIds), filter(), limit));
   }
   if (q.startsWith('MATCH (d:Drug) WHERE d.drug_id IN $drugIds RETURN d.drug_id AS drug_id')) {
     const ids = new Set((params.drugIds as number[]).map(Number));
