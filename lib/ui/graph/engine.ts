@@ -94,15 +94,26 @@ function hash(str: string): number {
 }
 
 const COLORS = {
-  ward: '#101b27',
-  chart: '#162231',
-  bench: '#1d2b3c',
-  rule: '#2d3f54',
-  bone: '#e8edf2',
-  fog: '#9aabbd',
-  mist: '#7b8da1',
+  ward: '#0a1020',
+  chart: '#0f1829',
+  bench: '#152238',
+  rule: '#26344b',
+  bone: '#eef1f6',
+  fog: '#a3adbd',
+  mist: '#8e9ab0',
   enzyme: ENZYME_COLOR,
 };
+
+/** Quieter lines for weaker findings, so the Major ones read first. Emphasised edges are always full strength. */
+function edgeOpacity(e: VEdge): number {
+  if (!e.documented) return 0.85;
+  if (e.type !== 'INTERACTS_WITH') return 0.7;
+  const sev = normalizeSeverity(e.severity);
+  return sev === 'Major' ? 1 : sev === 'Moderate' ? 0.82 : sev === 'Minor' ? 0.6 : 0.5;
+}
+
+/** Above this many nodes only the searched drugs, and whatever you hover or select, carry a label. */
+const LABEL_ALL_MAX = 25;
 
 export class GraphEngine {
   private canvas: HTMLCanvasElement;
@@ -1073,7 +1084,7 @@ export class GraphEngine {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         const tw = ctx.measureText(gh.label).width;
-        ctx.fillStyle = 'rgba(16,27,39,0.88)';
+        ctx.fillStyle = 'rgba(10,16,32,0.88)';
         roundRect(ctx, mx - tw / 2 - 7, my - 11, tw + 14, 22, 6);
         ctx.fill();
         ctx.fillStyle = COLORS.fog;
@@ -1103,8 +1114,20 @@ export class GraphEngine {
     const sy = s.y;
     const ex = sx + (t.x - sx) * e.draw;
     const ey = sy + (t.y - sy) * e.draw;
-    const alpha = e.alpha * dim * Math.min(1, vis + 0.2);
+    const alpha = e.alpha * dim * Math.min(1, vis + 0.2) * (emphasised || e.data.betweenCenters ? 1 : edgeOpacity(e.data));
     ctx.globalAlpha = alpha;
+    if (e.data.betweenCenters && dim > 0.5) {
+      // outlined: a soft halo so the link between two searched drugs reads at a glance
+      ctx.strokeStyle = st.color;
+      ctx.globalAlpha = alpha * 0.22;
+      ctx.lineWidth = st.width + 8;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+    }
     ctx.lineCap = 'round';
 
     // one-time glow when a risk edge is first seen, plus pulses for "new" edges
@@ -1219,11 +1242,21 @@ export class GraphEngine {
 
     if (d.anchor && dim > 0.5) {
       const g = ctx.createRadialGradient(n.x, n.y, r * 0.8, n.x, n.y, r * (emphasised ? 3.4 : 2.6));
-      g.addColorStop(0, emphasised ? 'rgba(232,237,242,0.34)' : 'rgba(232,237,242,0.17)');
-      g.addColorStop(1, 'rgba(232,237,242,0)');
+      g.addColorStop(0, emphasised ? 'rgba(238,241,246,0.3)' : 'rgba(238,241,246,0.14)');
+      g.addColorStop(1, 'rgba(238,241,246,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(n.x, n.y, r * (emphasised ? 3.4 : 2.6), 0, TAU);
+      ctx.fill();
+    }
+    if (!d.anchor && d.kind === 'drug' && tone && dim > 0.5) {
+      // a soft glow in the class colour, no blur filter (cheap)
+      const g = ctx.createRadialGradient(n.x, n.y, r * 0.6, n.x, n.y, r * (emphasised ? 2.8 : 2.1));
+      g.addColorStop(0, hexA(tone, emphasised ? 0.4 : 0.22));
+      g.addColorStop(1, hexA(tone, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r * (emphasised ? 2.8 : 2.1), 0, TAU);
       ctx.fill();
     }
     ctx.lineWidth = 2;
@@ -1317,6 +1350,7 @@ export class GraphEngine {
     for (const n of list) {
       const forced = n.id === hovId || n.id === selId || (this.playback ? emph?.nodes.has(n.id) : false);
       if (!forced && !n.data.anchor && lowZoom) continue;
+      if (!forced && !n.data.anchor && list.length > LABEL_ALL_MAX && !(emph?.nodes.has(n.id) && dimAmount)) continue;
       if (!forced && count >= maxLabels) continue;
       const fs = n.data.anchor ? 13 : 12;
       const font = `${n.data.anchor ? 600 : 500} ${fs}px ${this.fontFamily}`;
@@ -1359,6 +1393,28 @@ export class GraphEngine {
       ctx.fillStyle = n.data.kind === 'enzyme' || n.data.kind === 'transporter' ? COLORS.enzyme : n.data.anchor ? COLORS.bone : '#c3cfdb';
       ctx.fillText(text, chosen.x, chosen.y);
     }
+    // edges between two searched drugs keep a small caption at every zoom, so the pair you asked about is never anonymous
+    for (const e of this.edges.values()) {
+      if (!e.data.betweenCenters) continue;
+      const a = e.source as SimNode;
+      const b = e.target as SimNode;
+      if (a.appear < 0.5 || b.appear < 0.5) continue;
+      const text = `${e.data.severity ?? 'Unrated'} between your drugs`;
+      const font = `600 11px ${this.fontFamily}`;
+      const tw = this.measure(text, font);
+      const mx = cam.x + ((a.x + b.x) / 2) * cam.k;
+      const my = cam.y + ((a.y + b.y) / 2) * cam.k + 15;
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(10,16,32,0.88)';
+      ctx.strokeStyle = this.edgeStyle(e).color;
+      ctx.lineWidth = 1;
+      roundRect(ctx, mx - tw / 2 - 7, my - 10, tw + 14, 20, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = COLORS.bone;
+      ctx.font = font;
+      ctx.fillText(text, mx - tw / 2, my);
+    }
     // edge label for the focused edge
     const fe = this.hovered?.type === 'edge' ? this.hovered : this.selected?.type === 'edge' ? this.selected : null;
     if (fe) {
@@ -1372,7 +1428,7 @@ export class GraphEngine {
         const mx = cam.x + ((s.x + t.x) / 2) * cam.k;
         const my = cam.y + ((s.y + t.y) / 2) * cam.k - 16;
         ctx.globalAlpha = 1;
-        ctx.fillStyle = 'rgba(16,27,39,0.94)';
+        ctx.fillStyle = 'rgba(10,16,32,0.94)';
         ctx.strokeStyle = this.edgeStyle(e).color;
         ctx.lineWidth = 1;
         roundRect(ctx, mx - tw / 2 - 8, my - 11, tw + 16, 22, 6);
@@ -1388,6 +1444,13 @@ export class GraphEngine {
 }
 
 /* ---------------------------------------------------------------------- helpers */
+
+/** #rrggbb to rgba(), for the soft glows. */
+function hexA(hex: string, a: number): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return `rgba(163,173,189,${a})`;
+  return `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${a})`;
+}
 
 export function edgeCaption(e: VEdge): string {
   if (!e.documented) return e.viaEnzyme ? `hypothesis through ${e.viaEnzyme}` : 'hypothesis';

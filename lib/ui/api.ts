@@ -5,11 +5,13 @@
  * read defensively: if `data` is present it is the payload, otherwise the body itself is.
  * Every function throws ApiFailure with a plain-language message (never a raw exception text).
  */
+import { severityQuery } from '@/lib/ui/graph/explore';
 import type {
   DemoAccountsResponse,
   DrugSearchResponse,
   EdgeType,
   NeighborhoodResponse,
+  SeverityFilterValue,
   QualityResponse,
   ServiceStatus,
   SystemStatusResponse,
@@ -219,9 +221,12 @@ export const api = {
 
   searchDrugs: (q: string, limit = 12, signal?: AbortSignal) =>
     request<DrugSearchResponse>(`/api/drugs?q=${encodeURIComponent(q)}&limit=${limit}`, { signal }),
-  neighborhood: (drugIds: number[], hops: number, limit = 300, signal?: AbortSignal) =>
+  /** The budgeted neighbourhood (see docs/08-v2-data-and-api.md). `severities` default Major and Moderate; `perCenter` 12. */
+  neighborhood: (drugIds: number[], hops: number, opts: { limit?: number; severities?: SeverityFilterValue[]; perCenter?: number } = {}, signal?: AbortSignal) =>
     request<NeighborhoodResponse>(
-      `/api/graph/neighborhood?drugs=${drugIds.join(',')}&hops=${hops}&limit=${limit}`,
+      `/api/graph/neighborhood?drugs=${drugIds.join(',')}&hops=${hops}&limit=${opts.limit ?? 150}` +
+        (opts.severities ? `&severity=${severityQuery(opts.severities)}` : '') +
+        (opts.perCenter ? `&perCenter=${opts.perCenter}` : ''),
       { signal }
     ),
 
