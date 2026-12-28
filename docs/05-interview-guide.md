@@ -16,7 +16,7 @@ Goal: you can explain this project, defend its choices, and say honestly what yo
 ## The 60-second pitch
 
 > Drug interaction checkers compare two medicines at a time. But a patient on several drugs can be at risk through a chain:
-> warfarin interacts with amiodarone, amiodarone interacts with simvastatin, and nobody recorded warfarin with simvastatin.
+> the data has no record for hydrochlorothiazide with losartan, but it has one for each of them with ibuprofen.
 > My project, RxGraph, keeps patients, prescriptions and the documented interactions in PostgreSQL, with strict constraints, triggers and
 > database-enforced roles, and keeps the interaction network in Neo4j, where a three-hop search is one short query.
 > A clinician picks a patient, runs the screening, and sees the direct interactions plus candidate chains, each explained in plain words
