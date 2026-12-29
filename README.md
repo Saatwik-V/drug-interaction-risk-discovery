@@ -16,6 +16,14 @@
 patients, prescriptions, audit trail and documented pairs under strict constraints. Neo4j holds the interaction network and walks it.
 Every result is shown as evidence for a clinician to review, never as a proven interaction.
 
+## Try it in the browser
+
+The landing page of the live demo is six screens, one at a time: the gap between a pair lookup and a graph search, following a chain between two drugs, your own medicine list, how the data was built, the live app, and the checks behind the numbers. The chain search on the first three runs **in your browser** over the real DDInter subset the app uses (343 drugs, 20,217 pairs), with the same rule as the app's Neo4j query, and a test checks its answer against the story patient's reference counts. Swipe, a sideways touchpad scroll, the arrow keys and the browser's Back button move between screens.
+
+https://github.com/user-attachments/assets/a9e37ae5-f23a-489f-8686-87755c9b88bf
+
+<sub>About 34 seconds, no sound, a screen recording of the landing page running a local production build: Leilani's six drugs, the graph search finding what the pair lookup cannot, a chain between hydrochlorothiazide and losartan, a preset list with one more drug added, the data funnel, and the proof screen. The live-app screen shows real service status only on the deployed site, so it is skipped here.</sub>
+
 ## Watch the walkthrough
 
 https://github.com/user-attachments/assets/13c87f9c-25af-4561-9fc3-090134cbaf0a
