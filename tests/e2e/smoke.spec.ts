@@ -5,15 +5,19 @@ const PASSWORD = process.env.SEED_DOCTOR_PASSWORD;
 test.describe('RxGraph smoke test', () => {
   test.skip(!PASSWORD, 'SEED_DOCTOR_PASSWORD is not set (load .env.local first)');
 
-  test('landing page shows the hero graph and is reachable without signing in', async ({ page }) => {
+  test('landing site is reachable without signing in and its sections work', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('cannot see');
-    await page.waitForTimeout(2000); // let the animation loop run
-    expect(errors, 'the hero animation must not throw').toEqual([]);
-    // v2: the hero is an interactive group (the canvas inside is focusable), no longer a static image
-    await expect(page.getByRole('group', { name: /Animated interaction graph/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('no record can still collide');
+    // the graph search finds chains that the pair lookup cannot see
+    await page.getByRole('button', { name: 'Graph search' }).click();
+    await expect(page.getByText(/chains, through other drugs/)).toBeVisible();
+    await page.getByRole('button', { name: /^Next: Follow a chain/ }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('follow the chain');
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('no record can still collide');
+    expect(errors, 'the landing site must not throw').toEqual([]);
   });
 
   test('protected pages redirect an anonymous visitor to the login page', async ({ page }) => {
