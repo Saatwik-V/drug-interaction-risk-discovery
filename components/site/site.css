@@ -76,3 +76,5 @@
   .st-pager .btn { padding-left: 12px; padding-right: 12px; font-size: 0.82rem; }
 }
 @media (prefers-reduced-motion: reduce) { .lg-edge, .lg-node circle { transition: none; } }
+/* The first-visit tour offer sits above the pager instead of over its Back button. */
+body:has(.st-pager) .tour-offer { bottom: 84px; }
