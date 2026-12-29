@@ -21,6 +21,8 @@ const PUBLIC_API = [
   '/api/demo/accounts',
 ];
 const PUBLIC_PAGES = ['/', '/login', '/status', '/system', '/learn', '/architecture'];
+/** The two public data files the landing site searches in the browser (the DDInter subset; see public/ddinter and its parity test). */
+const PUBLIC_DATA = ['/ddinter/drugs.json', '/ddinter/pairs.json'];
 const STATIC_FILE = /\.(?:png|jpe?g|gif|svg|ico|webp|avif|css|js|map|txt|woff2?|ttf)$/i;
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -42,7 +44,7 @@ function sameOrigin(request: NextRequest): boolean {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (pathname.startsWith('/_next') || (!pathname.startsWith('/api/') && STATIC_FILE.test(pathname))) {
+  if (pathname.startsWith('/_next') || PUBLIC_DATA.includes(pathname) || (!pathname.startsWith('/api/') && STATIC_FILE.test(pathname))) {
     return NextResponse.next();
   }
 

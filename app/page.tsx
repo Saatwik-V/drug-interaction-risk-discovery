@@ -1,9 +1,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { verifySessionToken, SESSION_COOKIE_NAME } from '@/lib/auth/jwt';
-import Story from '@/components/landing/Story';
-import Delta from '@/components/landing/Delta';
-import Proof from '@/components/landing/Proof';
+import Site from '@/components/site/Site';
 import { loadQuality, SUITES } from '@/lib/system/quality';
 
 export const dynamic = 'force-dynamic';
@@ -19,11 +17,5 @@ export default async function HomePage() {
   const checks = suites.reduce((n, s) => n + (s.passed ?? 0), 0);
   const recordedOn = new Date(quality.recordedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-  return (
-    <div className="landing">
-      <Story />
-      <Delta />
-      <Proof checks={checks} suites={suites.length} recordedOn={recordedOn} />
-    </div>
-  );
+  return <Site checks={checks} suites={suites.length} recordedOn={recordedOn} />;
 }
