@@ -71,10 +71,6 @@ canvas:focus-visible { outline-offset: -3px; }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .tile-lift:hover { transform: translateY(-2px); border-color: rgba(222, 183, 128, 0.3); }
 }
-/* A tilt target leans a few degrees towards the pointer (set by components/ui/Ambient.tsx). */
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  [data-tilt] { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 0.2s ease-out, border-color 0.25s; will-change: transform; }
-}
 .panel + .panel { margin-top: 16px; }
 
 /* ---------------- buttons, inputs ---------------- */
@@ -285,7 +281,7 @@ canvas:focus-visible { outline-offset: -3px; }
 
 /* ---------------- reduced motion: everything calm ---------------- */
 @media (prefers-reduced-motion: reduce) {
-  .tile-lift, [data-tilt] { transition: none; }
+  .tile-lift { transition: none; }
 }
 
 .pcard-actions { display: inline-flex; align-items: center; gap: 4px; }

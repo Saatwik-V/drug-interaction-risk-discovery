@@ -11,8 +11,7 @@ interface TileProps extends React.HTMLAttributes<HTMLElement> {
 }
 
 /**
- * A glass tile: a faint gradient over the page, a hairline border and, with a fine pointer, a glow that follows the
- * cursor (the single delegated handler lives in components/ui/Ambient.tsx). It is only a surface: put the heading
+ * A glass tile: a faint gradient over the page and a hairline border. It is only a surface: put the heading
  * and the content inside.
  */
 export default function Tile({ as: Tag = 'div', tone = 'plain', lift = false, className = '', ...rest }: TileProps) {

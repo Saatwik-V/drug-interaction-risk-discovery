@@ -428,7 +428,7 @@ function Dashboard() {
           {rows.map((p, rowIx) => {
             const r = riskOf(p);
             return (
-              <li key={p.patient_id} className="tile pcard" data-tilt data-testid="patient-row" data-tour={rowIx === 0 ? 'patient-row' : undefined}>
+              <li key={p.patient_id} className="tile pcard" data-testid="patient-row" data-tour={rowIx === 0 ? 'patient-row' : undefined}>
                 <div className="pcard-top">
                   <div>
                     <Link href={`/patients/${p.patient_id}`} className="pcard-name no-underline">{p.full_name}</Link>

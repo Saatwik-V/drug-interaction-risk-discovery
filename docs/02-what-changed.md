@@ -115,7 +115,7 @@ and Playwright output.
 
 ## 9. New front end - `5dcceac` (Q1, Q3, Q4, Q8, Q9)
 
-- **Landing page** (`app/page.tsx`, `components/landing/HeroNetwork.tsx`): a canvas drawing of the real 10-drug demo graph. Nodes
+- **Landing page** (`app/page.tsx`; the hero component named here was later removed when the page was redesigned): a canvas drawing of the real 10-drug demo graph. Nodes
   follow the cursor; every few seconds the chain warfarin -> amiodarone -> simvastatin lights up with a travelling pulse.
   It pauses when off screen or in a hidden tab, and shows one still frame when the user prefers reduced motion.
 - **Login**: split layout, no password hints.
